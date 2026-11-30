@@ -89,6 +89,13 @@ Configuration → Updates, monitoring and logging → **Environment properties**
 | `STAFF_EMAILS` | comma-separated emails that sign in as operations staff, e.g. `ops.desk@example.com` | no |
 | `AI_API_KEY` | your provider key | no (rule-based ranking without it) |
 | `AI_BASE_URL`, `AI_MODEL`, `AI_COMPLETIONS_PATH` | see README, AI configuration | no |
+| `AI_PROVIDER` | `bedrock-converse` to use Amazon Bedrock (default `openai`) | no |
+| `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL` | Bedrock region (defaults to `AWS_REGION`) and a model or inference profile ID enabled there | with Bedrock |
+
+With `AI_PROVIDER=bedrock-converse` no keys are needed on Beanstalk: the instance profile
+(`aws-elasticbeanstalk-ec2-role`) needs `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream`)
+on the chosen model. If Bedrock rejects a call (missing permission, expired credentials, model not
+enabled), customers still get rule-based recommendations and the log says why.
 
 On every start the `prod` profile runs `schema.sql` and `data.sql` (both are safe to re-run), so the
 sample customers in `data.sql` exist. Customers sign in with their email (for example `rahul@gmail.com`)

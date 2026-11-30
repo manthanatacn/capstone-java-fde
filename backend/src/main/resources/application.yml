@@ -39,6 +39,8 @@ spring:
     retry:
       max-attempts: 2
     model:
+      # which chat model answers recommendations: openai (any OpenAI-compatible endpoint) or bedrock-converse
+      chat: ${AI_PROVIDER:openai}
       embedding: none
       image: none
       audio:
@@ -54,6 +56,19 @@ spring:
         options:
           model: ${AI_MODEL:gpt-4o-mini}
           temperature: 0.2
+    bedrock:
+      aws:
+        region: ${AI_BEDROCK_REGION:${AWS_REGION:us-east-1}}
+        timeout: 30s
+        # No keys here: the AWS default credential chain is used, i.e. AWS_ACCESS_KEY_ID /
+        # AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN from the environment, ~/.aws, or the
+        # instance role on Elastic Beanstalk.
+      converse:
+        chat:
+          # a model ID or inference profile ID enabled in the Bedrock console for this region
+          model: "${AI_BEDROCK_MODEL:amazon.nova-lite-v1:0}"
+          temperature: 0.2
+          max-tokens: 1000
 
 server:
   port: ${PORT:8080}

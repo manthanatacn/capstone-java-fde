@@ -67,6 +67,11 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
+        <!-- Amazon Bedrock (Converse API). Which of the two is used is chosen by AI_PROVIDER. -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-bedrock-converse</artifactId>
+        </dependency>
         <dependency>
             <!-- prod: spring.config.import=aws-secretsmanager:${SECRET_NAME} -->
             <groupId>io.awspring.cloud</groupId>
