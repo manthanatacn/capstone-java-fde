@@ -8,7 +8,7 @@ const POLICY = {
   customerDateOfBirth: '1985-09-22',
   productCode: 'HD-SAV-001',
   policyName: 'HealthDekho Savings Plan',
-  policyType: 'SAVINGS',
+  policyType: 'LIFE',
   termMonths: 120,
   startDate: '2026-06-15',
   maturityDate: '2036-06-14',

@@ -20,7 +20,7 @@ export default function PolicyLookupForm({ initialValue, onLookup, disabled }) {
 
   return (
     <form className="inline-form" onSubmit={handleSubmit} noValidate>
-      <Field id="lookupPolicyNumber" label="Policy Identifier" error={error} hint="For example HDP-2026-0001.">
+      <Field id="lookupPolicyNumber" label="Policy Identifier" error={error} hint="For example HDK-2026-1001.">
         <input type="text" autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} />
       </Field>
       <button type="submit" className="button button--primary" disabled={disabled}>

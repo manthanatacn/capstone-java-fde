@@ -26,6 +26,14 @@ public interface CustomerPolicyRepository extends JpaRepository<CustomerPolicy, 
     @Query("select p.id from CustomerPolicy p where p.id = :policyId")
     Optional<Long> lockForPayment(Long policyId);
 
-    @Query(value = "select nextval('policy_number_seq')", nativeQuery = true)
+    /**
+     * Next running number for HDK-YYYY-NNNN policy numbers (the seed data starts at 1001). The schema has
+     * no sequence, so the transaction takes an advisory lock that is held until it commits; two concurrent
+     * registrations therefore cannot be handed the same number.
+     */
+    @Query(value = """
+            select coalesce(max(cast(substring(policy_number from '^HDK-[0-9]{4}-([0-9]+)$') as bigint)), 1000) + 1
+            from customer_policies, (select pg_advisory_xact_lock(4711001)) as policy_number_lock
+            """, nativeQuery = true)
     long nextPolicyNumberSequence();
 }

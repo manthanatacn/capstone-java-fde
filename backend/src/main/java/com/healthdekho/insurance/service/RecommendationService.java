@@ -33,13 +33,12 @@ import com.healthdekho.insurance.domain.Suitability;
 import com.healthdekho.insurance.dto.recommendation.RecommendationRequest;
 import com.healthdekho.insurance.dto.recommendation.RecommendationResponse;
 import com.healthdekho.insurance.dto.recommendation.RecommendedProductResponse;
-import com.healthdekho.insurance.entity.AiRecommendationItem;
-import com.healthdekho.insurance.entity.AiRecommendationRequest;
+import com.healthdekho.insurance.entity.PolicyRecommendation;
 import com.healthdekho.insurance.entity.Customer;
 import com.healthdekho.insurance.entity.InsuranceProduct;
 import com.healthdekho.insurance.exception.BusinessRuleException;
 import com.healthdekho.insurance.exception.ResourceNotFoundException;
-import com.healthdekho.insurance.repository.AiRecommendationRequestRepository;
+import com.healthdekho.insurance.repository.PolicyRecommendationRepository;
 import com.healthdekho.insurance.repository.CustomerPolicyRepository;
 import com.healthdekho.insurance.repository.CustomerRepository;
 import com.healthdekho.insurance.repository.InsuranceProductRepository;
@@ -57,24 +56,25 @@ public class RecommendationService {
 
     private static final Logger log = LoggerFactory.getLogger(RecommendationService.class);
     private static final int MAX_REASON_LENGTH = 1000;
+    private static final int MAX_GOAL_LENGTH = 500;
 
     private final CustomerRepository customers;
     private final InsuranceProductRepository products;
     private final CustomerPolicyRepository policies;
-    private final AiRecommendationRequestRepository requests;
+    private final PolicyRecommendationRepository recommendations;
     private final InsuranceAdvisor advisor;
     private final RuleBasedRanker ranker;
     private final AiProperties properties;
     private final Clock clock;
 
     public RecommendationService(CustomerRepository customers, InsuranceProductRepository products,
-                                 CustomerPolicyRepository policies, AiRecommendationRequestRepository requests,
+                                 CustomerPolicyRepository policies, PolicyRecommendationRepository recommendations,
                                  InsuranceAdvisor advisor, RuleBasedRanker ranker, AiProperties properties,
                                  Clock clock) {
         this.customers = customers;
         this.products = products;
         this.policies = policies;
-        this.requests = requests;
+        this.recommendations = recommendations;
         this.advisor = advisor;
         this.ranker = ranker;
         this.properties = properties;
@@ -98,17 +98,14 @@ public class RecommendationService {
         List<InsuranceProduct> candidates = candidatesFor(customer, needs, today);
         Outcome outcome = candidates.isEmpty() ? noCandidates(needs) : rank(needs, candidates);
 
-        String preferredTerm = needs.preferredTermYears() == null ? null : Formats.years(needs.preferredTermYears());
-        AiRecommendationRequest request = new AiRecommendationRequest(customer, goals, preferredTerm,
-                needs.policyType(), needs.age(), OffsetDateTime.now(clock));
-        request.recordGeneration(outcome.source(), outcome.modelName(), outcome.modelVersion(),
-                outcome.promptVersion(), outcome.promptText());
-        for (int i = 0; i < outcome.picks().size(); i++) {
-            ValidPick pick = outcome.picks().get(i);
-            request.addItem(new AiRecommendationItem(pick.product(), i + 1, pick.reason(), pick.suitability()));
+        // one row per recommended product; the model (or "rule-based") is recorded in ai_model
+        List<PolicyRecommendation> saved = new ArrayList<>();
+        for (ValidPick pick : outcome.picks()) {
+            saved.add(recommendations.save(new PolicyRecommendation(customer, pick.product(),
+                    goalText(goals, needs), needs.age(), pick.reason(), pick.suitability().name(),
+                    outcome.modelName())));
         }
-        AiRecommendationRequest saved = requests.save(request);
-        return toResponse(saved, outcome.notice());
+        return toResponse(saved, outcome, needs.age(), OffsetDateTime.now(clock));
     }
 
     private List<InsuranceProduct> candidatesFor(Customer customer, CustomerNeeds needs, LocalDate today) {
@@ -200,18 +197,36 @@ public class RecommendationService {
         return reason.length() <= MAX_REASON_LENGTH ? reason : reason.substring(0, MAX_REASON_LENGTH);
     }
 
-    private static RecommendationResponse toResponse(AiRecommendationRequest request, String notice) {
-        List<RecommendedProductResponse> items = request.getItems().stream()
-                .map(item -> {
-                    InsuranceProduct p = item.getProduct();
-                    return new RecommendedProductResponse(item.getId(), item.getRankOrder(), p.getProductCode(),
-                            p.getPolicyName(), p.getPolicyType(), p.getTermMonths(), p.getSumInsured(),
-                            p.getPremiumFrequency(), p.getPremiumAmount(), item.getRecommendationReason(),
-                            item.getSuitability());
-                })
-                .toList();
-        return new RecommendationResponse(request.getId(), request.getCalculatedAge(), request.getGenerationSource(),
-                request.getModelName(), request.getRequestedAt(), notice, items);
+    /** customer_goal holds the goals as typed, plus any preferred term or type, so the row is self-explanatory. */
+    private static String goalText(String goals, CustomerNeeds needs) {
+        List<String> parts = new ArrayList<>();
+        if (goals != null) {
+            parts.add(goals);
+        }
+        if (needs.preferredTermYears() != null) {
+            parts.add("Preferred term: " + Formats.years(needs.preferredTermYears()));
+        }
+        if (needs.policyType() != null) {
+            parts.add("Preferred type: " + needs.policyType().name());
+        }
+        String text = String.join(". ", parts);
+        return text.isEmpty() ? null : text.length() <= MAX_GOAL_LENGTH ? text : text.substring(0, MAX_GOAL_LENGTH);
+    }
+
+    private static RecommendationResponse toResponse(List<PolicyRecommendation> saved, Outcome outcome, int age,
+                                                     OffsetDateTime generatedAt) {
+        List<RecommendedProductResponse> items = new ArrayList<>();
+        for (int i = 0; i < saved.size(); i++) {
+            PolicyRecommendation row = saved.get(i);
+            InsuranceProduct p = row.getProduct();
+            items.add(new RecommendedProductResponse(row.getId(), i + 1, p.getProductCode(),
+                    p.getPolicyName(), p.getPolicyType(), p.getTermMonths(), p.getSumInsured(),
+                    p.getPremiumFrequency(), p.getPremiumAmount(), row.getRecommendationReason(),
+                    outcome.picks().get(i).suitability()));
+        }
+        Long requestId = saved.isEmpty() ? null : saved.get(0).getId();
+        return new RecommendationResponse(requestId, age, outcome.source(), outcome.modelName(), generatedAt,
+                outcome.notice(), items);
     }
 
     private record ValidPick(InsuranceProduct product, String reason, Suitability suitability) {

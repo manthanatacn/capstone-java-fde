@@ -6,9 +6,12 @@ spring:
     password: ${DB_PASSWORD:healthdekho}
   sql:
     init:
-      data-locations: classpath:data.sql,classpath:demo-data.sql   # spec sample, then demo extras
+      data-locations: classpath:data.sql
 
 app:
+  auth:
+    shared-password: ${APP_SHARED_PASSWORD:Demo@1234}
+    staff-emails: ${STAFF_EMAILS:ops.desk@example.com}
   security:
     jwt:
       secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}

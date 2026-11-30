@@ -22,7 +22,7 @@ import com.healthdekho.insurance.dto.policy.RegisterPolicyRequest;
 import com.healthdekho.insurance.entity.Customer;
 import com.healthdekho.insurance.entity.InsuranceProduct;
 import com.healthdekho.insurance.exception.ConflictException;
-import com.healthdekho.insurance.repository.AiRecommendationItemRepository;
+import com.healthdekho.insurance.repository.PolicyRecommendationRepository;
 import com.healthdekho.insurance.repository.CustomerPolicyRepository;
 import com.healthdekho.insurance.repository.CustomerRepository;
 import com.healthdekho.insurance.repository.InsuranceProductRepository;
@@ -31,8 +31,8 @@ import com.healthdekho.insurance.support.TestClockConfig;
 
 class PolicyRegistrationServiceTest {
 
-    private static final AuthenticatedUser ROHAN =
-            new AuthenticatedUser(1003L, "rohan.verma@example.com", "Rohan Verma", Role.CUSTOMER);
+    private static final AuthenticatedUser NEHA =
+            new AuthenticatedUser(4L, "neha@gmail.com", "Neha Singh", Role.CUSTOMER);
 
     private final CustomerRepository customers = mock(CustomerRepository.class);
     private final InsuranceProductRepository products = mock(InsuranceProductRepository.class);
@@ -43,15 +43,15 @@ class PolicyRegistrationServiceTest {
     @BeforeEach
     void setUp() {
         service = new PolicyRegistrationService(customers, products, policies,
-                mock(AiRecommendationItemRepository.class),
+                mock(PolicyRecommendationRepository.class),
                 Clock.fixed(TestClockConfig.TODAY.atTime(10, 0).atZone(TestClockConfig.ZONE).toInstant(),
                         TestClockConfig.ZONE));
 
-        when(customers.findById(ROHAN.id())).thenReturn(Optional.of(new Customer(ROHAN.email(), "hash",
-                ROHAN.fullName(), LocalDate.of(2000, 1, 10), "9876501003")));
-        when(products.findByProductCode("HD-HEALTH-001")).thenReturn(Optional.of(new InsuranceProduct(
-                "HD-HEALTH-001", "HealthDekho Family Health", PolicyType.HEALTH, null, 12,
-                PremiumFrequency.YEARLY, new BigDecimal("18000.00"), new BigDecimal("1000000.00"), 18, 65)));
+        when(customers.findById(NEHA.id())).thenReturn(Optional.of(new Customer(NEHA.fullName(),
+                LocalDate.of(1992, 11, 25), NEHA.email(), "9876543213", "Lucknow")));
+        when(products.findByProductCode("HEALTH002")).thenReturn(Optional.of(new InsuranceProduct(
+                "HEALTH002", "Family Health Plan", PolicyType.HEALTH, 5,
+                PremiumFrequency.MONTHLY, new BigDecimal("2000.00"), new BigDecimal("1000000.00"), 18, 65)));
     }
 
     @Test
@@ -60,11 +60,11 @@ class PolicyRegistrationServiceTest {
         when(policies.existsByCustomerIdAndProductId(any(), any())).thenReturn(false);
         when(policies.nextPolicyNumberSequence()).thenReturn(42L);
         when(policies.saveAndFlush(any())).thenThrow(
-                new DataIntegrityViolationException("uq_policy_customer_product"));
+                new DataIntegrityViolationException("uk_customer_product"));
 
-        RegisterPolicyRequest request = new RegisterPolicyRequest("HD-HEALTH-001", TestClockConfig.TODAY, null);
+        RegisterPolicyRequest request = new RegisterPolicyRequest("HEALTH002", TestClockConfig.TODAY, null);
 
-        assertThatThrownBy(() -> service.register(ROHAN, request))
+        assertThatThrownBy(() -> service.register(NEHA, request))
                 .isInstanceOfSatisfying(ConflictException.class,
                         e -> assertThat(e.getCode()).isEqualTo("DUPLICATE_POLICY"));
     }

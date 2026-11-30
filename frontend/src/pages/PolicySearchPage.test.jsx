@@ -13,7 +13,7 @@ const MEERA_POLICY = {
   customerName: 'Meera Iyer',
   dateOfBirth: '1985-09-22',
   policyName: 'HealthDekho Savings Plan',
-  policyType: 'SAVINGS',
+  policyType: 'LIFE',
   startDate: '2026-06-15',
   maturityDate: '2036-06-14',
   totalPremiumPayable: 300000,

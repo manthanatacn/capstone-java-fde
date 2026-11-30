@@ -62,6 +62,11 @@ server:
 
 app:
   time-zone: Asia/Kolkata
+  auth:
+    # MVP: no per-user passwords. Every user signs in with their email and this one password.
+    shared-password: ${APP_SHARED_PASSWORD}
+    # comma-separated emails that sign in as operations staff (no database row needed)
+    staff-emails: ${STAFF_EMAILS:}
   security:
     jwt:
       secret: ${JWT_SECRET}

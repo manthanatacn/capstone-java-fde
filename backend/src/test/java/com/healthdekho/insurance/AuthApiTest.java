@@ -14,11 +14,11 @@ class AuthApiTest extends IntegrationTest {
 
     @Test
     void customerCanLogInAndReadOwnProfile() throws Exception {
-        mvc.perform(get("/api/auth/me").header("Authorization", bearer(AARAV)))
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(RAHUL)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fullName").value("Aarav Sharma"))
+                .andExpect(jsonPath("$.fullName").value("Rahul Sharma"))
                 .andExpect(jsonPath("$.role").value("CUSTOMER"))
-                .andExpect(jsonPath("$.dateOfBirth").value("1990-04-15"));
+                .andExpect(jsonPath("$.dateOfBirth").value("1990-05-15"));
     }
 
     @Test
@@ -31,7 +31,7 @@ class AuthApiTest extends IntegrationTest {
     @Test
     void wrongPasswordIsRejectedWithoutSayingWhichPartWasWrong() throws Exception {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"aarav.sharma@example.com\",\"password\":\"nope\"}"))
+                        .content("{\"email\":\"rahul@gmail.com\",\"password\":\"nope\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value("Invalid email or password."));
     }
@@ -39,7 +39,7 @@ class AuthApiTest extends IntegrationTest {
     @Test
     void unknownEmailGetsTheSameMessage() throws Exception {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"nobody@example.com\",\"password\":\"Demo@1234\"}"))
+                        .content("{\"email\":\"nobody@example.com\",\"password\":\"Test@1234\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value("Invalid email or password."));
     }
@@ -53,5 +53,12 @@ class AuthApiTest extends IntegrationTest {
     void staffCannotUseCustomerOnlyEndpoints() throws Exception {
         mvc.perform(get("/api/customers/me/policies").header("Authorization", bearer(OPS)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void everyCustomerSharesTheSamePassword() throws Exception {
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(NEHA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Neha Singh"));
     }
 }

@@ -28,7 +28,7 @@ public record PolicySchedule(LocalDate maturityDate, BigDecimal totalPremiumPaya
                 .toList();
 
         return new PolicySchedule(
-                startDate.plusMonths(termMonths).minusDays(1),
+                startDate.plusMonths(termMonths),
                 Money.normalize(amount.multiply(BigDecimal.valueOf(count))),
                 installments);
     }

@@ -102,10 +102,12 @@ export default function LoginPage() {
 }
 
 const DEMO_ACCOUNTS = [
-  ['rohan.verma@example.com', 'Demo@1234', 'customer, no policies yet'],
-  ['aarav.sharma@example.com', 'Demo@1234', 'customer, term policy'],
-  ['meera.iyer@example.com', 'Demo@1234', 'customer, overdue installment'],
-  ['ops.desk@example.com', 'Ops@1234', 'operations staff'],
+  // every account uses the one shared password (APP_SHARED_PASSWORD; Demo@1234 in local dev)
+  ['neha@gmail.com', 'Demo@1234', 'customer, no policies yet'],
+  ['rahul@gmail.com', 'Demo@1234', 'customer, health policy'],
+  ['priya@gmail.com', 'Demo@1234', 'customer, life policy'],
+  ['amit@gmail.com', 'Demo@1234', 'customer, motor policy'],
+  ['ops.desk@example.com', 'Demo@1234', 'operations staff'],
 ];
 
 // Development builds only: the seeded accounts, so nobody has to dig through the README.

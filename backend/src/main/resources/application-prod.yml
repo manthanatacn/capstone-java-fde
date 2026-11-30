@@ -1,6 +1,8 @@
 # Production (Elastic Beanstalk). Only SECRET_NAME (and AWS_REGION) need to be set on the environment:
 # the database URL, username and password are read from AWS Secrets Manager at start-up.
 # The instance profile needs secretsmanager:GetSecretValue on that secret.
+# Login: APP_SHARED_PASSWORD (required; the one password every user signs in with) and STAFF_EMAILS
+# (optional, comma-separated staff logins) come from environment properties, or as keys in the same secret.
 spring:
   config:
     import: aws-secretsmanager:${SECRET_NAME}
@@ -19,7 +21,7 @@ spring:
   sql:
     init:
       # schema.sql always runs; data.sql (the requirement's sample data) is required for the capstone.
-      # Both are idempotent. Add classpath:demo-data.sql via SPRING_SQL_INIT_DATA_LOCATIONS for extra demo rows.
+      # Both are idempotent.
       data-locations: classpath:data.sql
 
 logging:

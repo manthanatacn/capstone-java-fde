@@ -8,9 +8,9 @@ import RegisterPolicyPage from './RegisterPolicyPage';
 vi.mock('../api/policies', () => ({ getRegistrationPreview: vi.fn(), registerPolicy: vi.fn() }));
 
 const PRODUCT = {
-  productCode: 'HD-TERM-002',
+  productCode: 'LIFE002',
   policyName: 'HealthDekho Term Shield',
-  policyType: 'TERM',
+  policyType: 'LIFE',
   description: 'Level term cover',
   termMonths: 240,
   premiumFrequency: 'MONTHLY',
@@ -35,7 +35,7 @@ function previewFor(startDate, overrides = {}) {
   };
 }
 
-function openRegistration(route = '/register/HD-TERM-002?rec=17') {
+function openRegistration(route = '/register/LIFE002?rec=17') {
   renderPage(<RegisterPolicyPage />, { route, path: '/register/:productCode' });
 }
 
@@ -55,12 +55,12 @@ describe('RegisterPolicyPage', () => {
     expect(screen.getByText('Total Premium Payable', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
       '₹3,00,000.00',
     );
-    expect(getRegistrationPreview).toHaveBeenCalledWith('HD-TERM-002', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(getRegistrationPreview).toHaveBeenCalledWith('LIFE002', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Register policy' }));
 
     expect(registerPolicy).toHaveBeenCalledWith(
-      expect.objectContaining({ productCode: 'HD-TERM-002', recommendationItemId: 17 }),
+      expect.objectContaining({ productCode: 'LIFE002', recommendationItemId: 17 }),
     );
     expect(await screen.findByText('HDP-2026-0004')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to dashboard' })).toHaveAttribute('href', '/dashboard');
@@ -98,7 +98,7 @@ describe('RegisterPolicyPage', () => {
         previewFor(startDate, { eligible: false, ineligibilityReason: 'Customer age 61 is outside the entry age 18–50.' }),
       ),
     );
-    openRegistration('/register/HD-TERM-002');
+    openRegistration('/register/LIFE002');
 
     expect(await screen.findByText('Customer age 61 is outside the entry age 18–50.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Register policy' })).toBeDisabled();

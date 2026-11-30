@@ -1,77 +1,345 @@
--- Seed data: exactly the sample in section 5.5 of the requirements, applied by Spring Boot SQL init
--- (dev and test profiles). Demo-only extras are in demo-data.sql.
--- Safe to re-run: inserts skip existing rows and sequences are only ever moved forward.
--- The spec's password placeholders are replaced with real BCrypt hashes. Demo password: Demo@1234
+BEGIN;
 
-insert into customer (customer_id, email, password_hash, full_name, date_of_birth, phone, status) values
- (1001, 'aarav.sharma@example.com', '{bcrypt}$2a$10$zsYhy39HhGD5neLohwsSpOEExi4hAmONz0sstpKa5lO.QxxzhCR2m', 'Aarav Sharma', '1990-04-15', '9876501001', 'ACTIVE'),
- (1002, 'meera.iyer@example.com',   '{bcrypt}$2a$10$zsYhy39HhGD5neLohwsSpOEExi4hAmONz0sstpKa5lO.QxxzhCR2m', 'Meera Iyer',   '1985-09-22', '9876501002', 'ACTIVE'),
- (1003, 'rohan.verma@example.com',  '{bcrypt}$2a$10$zsYhy39HhGD5neLohwsSpOEExi4hAmONz0sstpKa5lO.QxxzhCR2m', 'Rohan Verma',  '2000-01-10', '9876501003', 'ACTIVE')
-on conflict do nothing;
-select setval(pg_get_serial_sequence('customer', 'customer_id'), greatest((select max(customer_id) from customer), 1003));
+INSERT INTO customers
+(customer_name, date_of_birth, email, phone_number, address)
+VALUES
+('Rahul Sharma', '1990-05-15', 'rahul@gmail.com', '9876543210', 'Delhi'),
+('Priya Verma', '1985-08-20', 'priya@gmail.com', '9876543211', 'Noida'),
+('Amit Kumar', '1995-02-10', 'amit@gmail.com', '9876543212', 'Gurgaon'),
+('Neha Singh', '1992-11-25', 'neha@gmail.com', '9876543213', 'Lucknow'),
+('Vikas Mehta', '1988-03-12', 'vikas@gmail.com', '9876543214', 'Jaipur')
+ON CONFLICT (email) DO NOTHING;
 
-insert into insurance_product (product_id, product_code, policy_name, policy_type, description, term_months,
-                               premium_frequency, premium_amount, sum_insured, min_entry_age, max_entry_age, active) values
- (201, 'HD-TERM-001',   'HealthDekho Secure Term',   'TERM',    'Pure life cover that replaces family income if the policyholder dies during the term. No maturity payout.',
-       240, 'MONTHLY',    1250.00, 5000000.00, 18, 60, true),
- (202, 'HD-HEALTH-001', 'HealthDekho Family Health', 'HEALTH',  'Annual floater health cover for self, spouse, children and parents. Cashless hospitalisation.',
-        12, 'YEARLY',    18000.00, 1000000.00, 18, 65, true),
- (203, 'HD-SAV-001',    'HealthDekho Smart Savings', 'SAVINGS', 'Ten-year savings plan with guaranteed maturity benefit and life cover during the term.',
-       120, 'QUARTERLY',  7500.00, 1500000.00, 21, 55, true)
-on conflict do nothing;
-select setval(pg_get_serial_sequence('insurance_product', 'product_id'), greatest((select max(product_id) from insurance_product), 203));
+INSERT INTO insurance_products
+(product_code, policy_name, policy_type, policy_term_years,
+ sum_insured, premium_frequency, premium_amount,
+ min_entry_age, max_entry_age, active)
+VALUES
+('LIFE001', 'Secure Life Plan', 'LIFE', 10,
+ 1000000, 'MONTHLY', 850, 18, 60, TRUE),
 
--- 3002's single yearly installment is paid, yet the sample keeps it ACTIVE: status is the state of
--- cover, and "fully paid" is recorded separately in fully_paid_on (PRD A-6)
-insert into customer_policy (policy_id, policy_number, customer_id, product_id, start_date, maturity_date,
-                             premium_frequency, premium_amount, sum_insured, total_premium_payable, status,
-                             fully_paid_on) values
- (3001, 'HDP-2026-0001', 1001, 201, '2026-11-20', '2046-11-19', 'MONTHLY',  1250.00, 5000000.00, 300000.00, 'ACTIVE', null),
- (3002, 'HDP-2026-0002', 1002, 202, '2026-11-20', '2027-11-19', 'YEARLY',  18000.00, 1000000.00,  18000.00, 'ACTIVE', '2026-11-20')
-on conflict do nothing;
-select setval(pg_get_serial_sequence('customer_policy', 'policy_id'), greatest((select max(policy_id) from customer_policy), 3002));
-select setval('policy_number_seq', greatest((select last_value from policy_number_seq), 2));
+('HEALTH001', 'Health Plus Plan', 'HEALTH', 5,
+ 500000, 'MONTHLY', 1200, 18, 65, TRUE),
 
-insert into premium_installment (installment_id, policy_id, installment_number, due_date, grace_period_end_date,
-                                 scheduled_amount, paid_amount, payment_status) values
- (4001, 3001, 1, '2026-11-20', '2026-12-20',  1250.00,  1250.00, 'PAID'),
- (4002, 3001, 2, '2026-12-20', '2027-01-20',  1250.00,   500.00, 'PARTIALLY_PAID'),
- (4003, 3001, 3, '2027-01-20', '2027-02-20',  1250.00,     0.00, 'PENDING'),
- (4004, 3002, 1, '2026-11-20', '2026-12-20', 18000.00, 18000.00, 'PAID')
-on conflict do nothing;
--- generated ids for the rest of the schedule start after a gap, clear of the sample's explicit ids
-select setval(pg_get_serial_sequence('premium_installment', 'installment_id'), greatest((select max(installment_id) from premium_installment), 4100));
+('MOTOR001', 'Motor Shield Plan', 'MOTOR', 1,
+ 500000, 'MONTHLY', 1500, 18, 80, TRUE),
 
--- the sample lists the first three of policy 3001's 240 monthly installments; the rest follow the same rule
-insert into premium_installment (policy_id, installment_number, due_date, grace_period_end_date, scheduled_amount,
-                                 paid_amount, payment_status)
-select 3001, n,
-       (date '2026-11-20' + (n - 1) * interval '1 month')::date,
-       (date '2026-11-20' + n * interval '1 month')::date,
-       1250.00, 0.00, 'PENDING'
-from generate_series(4, 240) as n
-on conflict do nothing;
+('HEALTH002', 'Family Health Plan', 'HEALTH', 5,
+ 1000000, 'MONTHLY', 2000, 18, 65, TRUE)
+ON CONFLICT (product_code) DO NOTHING;
 
-insert into premium_payment (payment_id, installment_id, transaction_reference, payment_date, amount_paid, penalty_amount, payment_method) values
- (5001, 4001, 'TXN-HD-000001', '2026-11-20',  1250.00, 0.00, 'UPI'),
- (5002, 4002, 'TXN-HD-000002', '2026-12-20',   500.00, 0.00, 'NET_BANKING'),
- (5003, 4004, 'TXN-HD-000003', '2026-11-20', 18000.00, 0.00, 'CARD')
-on conflict do nothing;
-select setval(pg_get_serial_sequence('premium_payment', 'payment_id'), greatest((select max(payment_id) from premium_payment), 5003));
-select setval('transaction_ref_seq', greatest((select last_value from transaction_ref_seq), 3));
+ INSERT INTO customer_policies
+(policy_number, customer_id, product_id,
+ policy_start_date, policy_maturity_date,
+ policy_term_years, premium_frequency,
+ premium_amount, sum_insured,
+ total_premium_payable, policy_status)
+SELECT
+    'HDK-2026-1001',
+    c.customer_id,
+    p.product_id,
+    DATE '2026-01-01',
+    DATE '2031-01-01',
+    5,
+    'MONTHLY',
+    1200,
+    500000,
+    72000,
+    'ACTIVE'
+FROM customers c
+JOIN insurance_products p
+    ON p.product_code = 'HEALTH001'
+WHERE c.email = 'rahul@gmail.com'
 
-insert into ai_recommendation_request (recommendation_request_id, customer_id, insurance_goals, preferred_term,
-                                       preferred_policy_type, calculated_age, generation_source, model_name,
-                                       model_version, prompt_version, requested_at) values
- (6001, 1001, 'Family income protection',             '20 years', 'TERM',   36, 'MODEL', 'configured-chat-model', 'deployment-v1', 'rec-v1', '2026-11-20 10:15:00+05:30'),
- (6002, 1003, 'Health coverage for self and parents', '1 year',   'HEALTH', 26, 'MODEL', 'configured-chat-model', 'deployment-v1', 'rec-v1', '2026-11-20 10:30:00+05:30')
-on conflict do nothing;
-select setval(pg_get_serial_sequence('ai_recommendation_request', 'recommendation_request_id'), greatest((select max(recommendation_request_id) from ai_recommendation_request), 6002));
+UNION ALL
 
-insert into ai_recommendation_item (recommendation_item_id, recommendation_request_id, product_id, rank_order,
-                                    recommendation_reason, suitability, selected_for_registration) values
- (7001, 6001, 201, 1, 'Long-term protection aligned with income-replacement goal', 'HIGH',   true),
- (7002, 6001, 203, 2, 'Savings option supports a secondary wealth goal',           'MEDIUM', false),
- (7003, 6002, 202, 1, 'Annual family health cover matches stated preference',      'HIGH',   false)
-on conflict do nothing;
-select setval(pg_get_serial_sequence('ai_recommendation_item', 'recommendation_item_id'), greatest((select max(recommendation_item_id) from ai_recommendation_item), 7003));
+SELECT
+    'HDK-2026-1002',
+    c.customer_id,
+    p.product_id,
+    DATE '2026-03-01',
+    DATE '2036-03-01',
+    10,
+    'MONTHLY',
+    850,
+    1000000,
+    102000,
+    'ACTIVE'
+FROM customers c
+JOIN insurance_products p
+    ON p.product_code = 'LIFE001'
+WHERE c.email = 'priya@gmail.com'
+
+UNION ALL
+
+SELECT
+    'HDK-2026-1003',
+    c.customer_id,
+    p.product_id,
+    DATE '2026-06-01',
+    DATE '2027-06-01',
+    1,
+    'MONTHLY',
+    1500,
+    500000,
+    18000,
+    'ACTIVE'
+FROM customers c
+JOIN insurance_products p
+    ON p.product_code = 'MOTOR001'
+WHERE c.email = 'amit@gmail.com'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO premium_installments
+(policy_id, installment_number, due_date,
+ grace_period_end_date, premium_amount,
+ penalty_amount, amount_paid, payment_status)
+
+SELECT
+    cp.policy_id,
+    gs.installment_number,
+
+    cp.policy_start_date +
+        ((gs.installment_number - 1) *
+            CASE cp.premium_frequency
+                WHEN 'MONTHLY' THEN INTERVAL '1 month'
+                WHEN 'QUARTERLY' THEN INTERVAL '3 months'
+                WHEN 'HALF_YEARLY' THEN INTERVAL '6 months'
+                WHEN 'YEARLY' THEN INTERVAL '1 year'
+            END
+        ) AS due_date,
+
+    (
+        cp.policy_start_date +
+        ((gs.installment_number - 1) *
+            CASE cp.premium_frequency
+                WHEN 'MONTHLY' THEN INTERVAL '1 month'
+                WHEN 'QUARTERLY' THEN INTERVAL '3 months'
+                WHEN 'HALF_YEARLY' THEN INTERVAL '6 months'
+                WHEN 'YEARLY' THEN INTERVAL '1 year'
+            END
+        ) + INTERVAL '1 month'
+    )::DATE AS grace_period_end_date,
+
+    cp.premium_amount,
+    0,
+    0,
+
+    CASE
+        WHEN CURRENT_DATE >
+            (
+                cp.policy_start_date +
+                ((gs.installment_number - 1) *
+                    CASE cp.premium_frequency
+                        WHEN 'MONTHLY' THEN INTERVAL '1 month'
+                        WHEN 'QUARTERLY' THEN INTERVAL '3 months'
+                        WHEN 'HALF_YEARLY' THEN INTERVAL '6 months'
+                        WHEN 'YEARLY' THEN INTERVAL '1 year'
+                    END
+                ) + INTERVAL '1 month'
+            )::DATE
+        THEN 'OVERDUE'
+        ELSE 'PENDING'
+    END
+
+FROM customer_policies cp
+
+CROSS JOIN LATERAL generate_series(
+    1,
+    cp.policy_term_years *
+        CASE cp.premium_frequency
+            WHEN 'MONTHLY' THEN 12
+            WHEN 'QUARTERLY' THEN 4
+            WHEN 'HALF_YEARLY' THEN 2
+            WHEN 'YEARLY' THEN 1
+        END
+    ) AS gs(installment_number)
+ON CONFLICT (policy_id, installment_number) DO NOTHING;
+
+INSERT INTO premium_payments
+(installment_id, receipt_number, payment_date,
+ premium_paid, penalty_paid,
+ payment_method, transaction_reference)
+
+SELECT
+    pi.installment_id,
+    'REC-1001',
+    DATE '2026-01-01',
+    1200,
+    0,
+    'UPI',
+    'TXN-1001'
+FROM premium_installments pi
+JOIN customer_policies cp
+    ON cp.policy_id = pi.policy_id
+WHERE cp.policy_number = 'HDK-2026-1001'
+AND pi.installment_number = 1
+
+UNION ALL
+
+SELECT
+    pi.installment_id,
+    'REC-1002',
+    DATE '2026-02-01',
+    1200,
+    0,
+    'CARD',
+    'TXN-1002'
+FROM premium_installments pi
+JOIN customer_policies cp
+    ON cp.policy_id = pi.policy_id
+WHERE cp.policy_number = 'HDK-2026-1001'
+AND pi.installment_number = 2
+
+UNION ALL
+
+SELECT
+    pi.installment_id,
+    'REC-1003',
+    DATE '2026-04-10',
+    850,
+    85,
+    'UPI',
+    'TXN-1003'
+FROM premium_installments pi
+JOIN customer_policies cp
+    ON cp.policy_id = pi.policy_id
+WHERE cp.policy_number = 'HDK-2026-1002'
+AND pi.installment_number = 1
+ON CONFLICT (transaction_reference) DO NOTHING;
+
+UPDATE premium_installments pi
+SET amount_paid = totals.total_paid,
+    penalty_amount = totals.total_penalty,
+    payment_status = CASE
+        WHEN totals.total_paid >= pi.premium_amount + totals.total_penalty THEN 'PAID'
+        ELSE 'PARTIALLY_PAID'
+    END
+FROM (
+    SELECT installment_id, SUM(premium_paid + penalty_paid) AS total_paid,
+           SUM(penalty_paid) AS total_penalty
+    FROM premium_payments
+    GROUP BY installment_id
+) totals
+WHERE pi.installment_id = totals.installment_id;
+
+INSERT INTO policy_recommendations
+(customer_id, product_id, customer_goal,
+ customer_age, recommendation_reason,
+ suitability_description, ai_model)
+
+SELECT
+    c.customer_id,
+    p.product_id,
+    'Looking for additional family health coverage',
+    36,
+    'Family health coverage is suitable based on the stated goal.',
+    'Recommended based on the customer goal and available product information.',
+    'Spring AI - GPT'
+
+FROM customers c
+JOIN insurance_products p
+    ON p.product_code = 'HEALTH002'
+WHERE c.email = 'rahul@gmail.com'
+AND NOT EXISTS (
+    SELECT 1 FROM policy_recommendations r
+    WHERE r.customer_id = c.customer_id AND r.product_id = p.product_id
+        AND r.customer_goal = 'Looking for additional family health coverage'
+)
+
+UNION ALL
+
+SELECT
+    c.customer_id,
+    p.product_id,
+    'Looking for long-term financial protection',
+    41,
+    'Life insurance provides financial protection over the selected policy term.',
+    'Recommended based on the customer goal and available product information.',
+    'Spring AI - GPT'
+
+FROM customers c
+JOIN insurance_products p
+    ON p.product_code = 'LIFE001'
+WHERE c.email = 'priya@gmail.com'
+AND NOT EXISTS (
+    SELECT 1 FROM policy_recommendations r
+    WHERE r.customer_id = c.customer_id AND r.product_id = p.product_id
+        AND r.customer_goal = 'Looking for long-term financial protection'
+)
+
+UNION ALL
+
+SELECT
+    c.customer_id,
+    p.product_id,
+    'Looking for financial security for dependents',
+    33,
+    'Life insurance may support the stated financial protection goal.',
+    'Recommended based on the customer goal and available product information.',
+    'Spring AI - GPT'
+
+FROM customers c
+JOIN insurance_products p
+    ON p.product_code = 'LIFE001'
+WHERE c.email = 'neha@gmail.com'
+AND NOT EXISTS (
+    SELECT 1 FROM policy_recommendations r
+    WHERE r.customer_id = c.customer_id AND r.product_id = p.product_id
+        AND r.customer_goal = 'Looking for financial security for dependents'
+);
+
+INSERT INTO insurance_claims
+(claim_number, policy_id, customer_id,
+ claim_date, claim_amount, claim_description,
+ documents_attached, document_status,
+ premium_compliance_status, ai_assessment_summary,
+ claim_status, decision_reason,
+ approver_id, decision_timestamp)
+
+SELECT
+    'CLM-1001',
+    cp.policy_id,
+    c.customer_id,
+    DATE '2026-02-15',
+    25000,
+    'Medical hospitalization claim for treatment expenses.',
+    TRUE,
+    'VERIFIED',
+    'COMPLIANT',
+    'AI assessment indicates that the policy was active and premium payments were compliant at the time of claim.',
+    'APPROVED',
+    'Claim approved after policy validity, premium compliance and document checks.',
+    'ADMIN001',
+    TIMESTAMP '2026-02-20 11:30:00'
+FROM customers c
+JOIN customer_policies cp
+    ON cp.customer_id = c.customer_id
+WHERE c.email = 'rahul@gmail.com'
+AND cp.policy_number = 'HDK-2026-1001'
+
+UNION ALL
+
+SELECT
+    'CLM-1002',
+    cp.policy_id,
+    c.customer_id,
+    DATE '2026-04-15',
+    50000,
+    'Medical claim submitted for hospitalization expenses.',
+    FALSE,
+    'PENDING',
+    'NON_COMPLIANT',
+    'AI assessment identified premium compliance concerns. The claim requires review according to the defined business rules.',
+    'REJECTED',
+    'Claim rejected due to non-compliance with premium payment requirements.',
+    'ADMIN001',
+    TIMESTAMP '2026-04-18 14:30:00'
+FROM customers c
+JOIN customer_policies cp
+    ON cp.customer_id = c.customer_id
+WHERE c.email = 'priya@gmail.com'
+AND cp.policy_number = 'HDK-2026-1002'
+ON CONFLICT (claim_number) DO NOTHING;
+
+COMMIT;

@@ -6,13 +6,16 @@ spring:
     password: ${DB_PASSWORD:healthdekho}
   sql:
     init:
-      data-locations: classpath:data.sql,classpath:demo-data.sql
+      data-locations: classpath:data.sql
   ai:
     openai:
       api-key: test-key-not-used
       base-url: http://localhost:1   # nothing listens here; tests stub the AI client
 
 app:
+  auth:
+    shared-password: Test@1234
+    staff-emails: ops.desk@example.com
   security:
     jwt:
       secret: test-secret-for-integration-tests-only-0123456789

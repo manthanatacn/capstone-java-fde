@@ -12,7 +12,7 @@ import { todayIso } from '../utils/dates';
 import { parseApiError } from '../utils/errors';
 import { formatTerm, humanize } from '../utils/format';
 
-const POLICY_TYPES = ['TERM', 'HEALTH', 'SAVINGS', 'RETIREMENT'];
+const POLICY_TYPES = ['LIFE', 'HEALTH', 'MOTOR'];
 const GOALS_LIMIT = 500;
 const FIELDS = ['dateOfBirth', 'goals', 'preferredTermYears', 'policyType'];
 const RULE_BASED_TEXT =

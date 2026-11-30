@@ -17,7 +17,7 @@ class BundledWebAppTest extends IntegrationTest {
     void rootAndClientSideRoutesServeTheAppWithoutAToken() throws Exception {
         // "/" goes through Spring Boot's welcome page (a forward to index.html), so only its status is checked here
         mvc.perform(get("/")).andExpect(status().isOk());
-        for (String path : new String[] {"/dashboard", "/payments", "/register/HD-TERM-001"}) {
+        for (String path : new String[] {"/dashboard", "/payments", "/register/LIFE001"}) {
             mvc.perform(get(path))
                     .andExpect(status().isOk())
                     .andExpect(content().string(containsString("bundled app")));
@@ -32,9 +32,9 @@ class BundledWebAppTest extends IntegrationTest {
     @Test
     void apiPathsStillNeedATokenAndNeverFallBackToThePage() throws Exception {
         mvc.perform(get("/api/no-such-endpoint")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/policies/HDP-2026-0001").header("Authorization", bearer(AARAV)))
+        mvc.perform(get("/api/policies/HDK-2026-1001").header("Authorization", bearer(RAHUL)))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/no-such-endpoint").header("Authorization", bearer(AARAV)))
+        mvc.perform(get("/api/no-such-endpoint").header("Authorization", bearer(RAHUL)))
                 .andExpect(status().isNotFound());
     }
 
