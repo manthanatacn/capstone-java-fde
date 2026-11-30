@@ -10,7 +10,8 @@ export function setUnauthorizedHandler(handler) {
 }
 
 const client = axios.create({
-  baseURL: '/api',
+  // '/api' locally, '/c4/api' when built for a sub-path (see VITE_BASE_PATH in vite.config.js)
+  baseURL: `${import.meta.env.BASE_URL}api`,
   headers: { Accept: 'application/json, application/problem+json' },
 });
 

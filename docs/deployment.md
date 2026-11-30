@@ -72,6 +72,21 @@ Elastic Beanstalk → Create environment:
 `SPRING_PROFILES_ACTIVE=prod` and `PORT=5000` come from `deploy/beanstalk/.ebextensions/01-app.config`.
 You don't need to type them.
 
+## CloudFront in front (app under `/c4`)
+
+The bundle is built for the sub-path **`/c4`**: the web app is at `https://<distribution>.cloudfront.net/c4/`
+and the API at `/c4/api`. `.ebextensions` sets `APP_BASE_PATH=/c4` and the health check to `/c4/`.
+To use another path, change both `APP_BASE_PATH` there and when building (`$env:APP_BASE_PATH="/x"`).
+
+CloudFront distribution, origin = the Beanstalk environment URL (HTTP), origin path empty:
+
+| Behaviour | Allowed methods | Cache policy | Origin request policy |
+|---|---|---|---|
+| `/c4/api/*` (put first) | GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE | CachingDisabled | AllViewerExceptHostHeader |
+| `/c4/*` | GET, HEAD | CachingOptimized | – |
+
+After each deploy, invalidate `/c4/*`. Locally nothing changes: the app runs at `/`.
+
 ## 4. Set the environment properties
 
 The database URL, username and password are **not** environment properties: the `prod` profile reads

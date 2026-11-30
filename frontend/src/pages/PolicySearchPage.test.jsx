@@ -93,7 +93,7 @@ describe('PolicySearchPage', () => {
       'Meera Iyer',
       '22 Sep 1985',
       'HealthDekho Savings Plan',
-      'Savings',
+      'Life',
       '15 Jun 2026',
       '14 Jun 2036',
       '₹3,00,000.00plus ₹750.00 late penalties',

@@ -21,8 +21,16 @@ function Invoke-Step([string]$dir, [string]$command) {
     }
 }
 
-Write-Host 'Building the web app'
-Invoke-Step (Join-Path $root 'frontend') 'npm ci && npm run build'
+# Sub-path the app is served under; must match APP_BASE_PATH in .ebextensions\01-app.config.
+$basePath = if ($env:APP_BASE_PATH) { $env:APP_BASE_PATH } else { '/c4' }
+
+Write-Host "Building the web app for $basePath/"
+$env:VITE_BASE_PATH = "$basePath/"
+try {
+    Invoke-Step (Join-Path $root 'frontend') 'npm ci && npm run build'
+} finally {
+    Remove-Item Env:VITE_BASE_PATH -ErrorAction SilentlyContinue
+}
 
 Write-Host 'Building the API jar with the web app inside'
 Invoke-Step (Join-Path $root 'backend') 'mvn -q -Pbundle-frontend -Dmaven.test.skip=true clean package'

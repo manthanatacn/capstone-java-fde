@@ -72,6 +72,10 @@ spring:
 
 server:
   port: ${PORT:8080}
+  servlet:
+    # Sub-path the whole app (web pages and /api) is served under, e.g. /c4 behind a shared CloudFront.
+    # Empty = root. Must start with '/' and must not end with '/'. Must match the build (VITE_BASE_PATH).
+    context-path: ${APP_BASE_PATH:}
   error:
     include-stacktrace: never
 

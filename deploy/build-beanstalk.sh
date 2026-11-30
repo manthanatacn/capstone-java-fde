@@ -8,8 +8,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/backend/target/beanstalk"
 
-echo "Building the web app"
-(cd "$root/frontend" && npm ci && npm run build)
+# Sub-path the app is served under; must match APP_BASE_PATH in .ebextensions/01-app.config.
+base_path="${APP_BASE_PATH:-/c4}"
+
+echo "Building the web app for $base_path/"
+(cd "$root/frontend" && npm ci && VITE_BASE_PATH="$base_path/" npm run build)
 
 echo "Building the API jar with the web app inside"
 (cd "$root/backend" && mvn -q -Pbundle-frontend -Dmaven.test.skip=true clean package)
