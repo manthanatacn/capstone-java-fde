@@ -6,6 +6,7 @@ frontend/coverage/
 
 # local env and editor files
 .env
+.env.test
 *.local
 .idea/
 *.iml
