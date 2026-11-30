@@ -1,24 +1,21 @@
 package com.healthdekho.insurance.entity;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
-
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-
-import com.healthdekho.insurance.domain.CustomerStatus;
+import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/**
+ * A customer (table {@code customers}). Sign-in details are kept apart, in user_credentials
+ * (local setup), so this table stays exactly as in the deployed schema.
+ */
 @Entity
-@Table(name = "customer")
+@Table(name = "customers")
 public class Customer {
 
     @Id
@@ -26,55 +23,40 @@ public class Customer {
     @Column(name = "customer_id")
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 150)
-    private String email;
-
-    @Column(name = "password_hash", nullable = false, length = 100)
-    private String passwordHash;
-
-    @Column(name = "full_name", nullable = false, length = 120)
+    @Column(name = "customer_name", nullable = false, length = 100)
     private String fullName;
 
     @Column(name = "date_of_birth", nullable = false)
     private LocalDate dateOfBirth;
 
-    @Column(nullable = false, length = 15)
+    @Column(nullable = false, unique = true, length = 150)
+    private String email;
+
+    @Column(name = "phone_number", nullable = false, length = 15)
     private String phone;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private CustomerStatus status = CustomerStatus.ACTIVE;
+    @Column(length = 250)
+    private String address;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private LocalDateTime createdAt;
 
     protected Customer() {
     }
 
-    public Customer(String email, String passwordHash, String fullName, LocalDate dateOfBirth, String phone) {
-        this.email = email;
-        this.passwordHash = passwordHash;
+    public Customer(String fullName, LocalDate dateOfBirth, String email, String phone, String address) {
         this.fullName = fullName;
         this.dateOfBirth = dateOfBirth;
+        this.email = email;
         this.phone = phone;
+        this.address = address;
     }
 
     public Long getId() { return id; }
     public String getEmail() { return email; }
-    public String getPasswordHash() { return passwordHash; }
     public String getFullName() { return fullName; }
     public LocalDate getDateOfBirth() { return dateOfBirth; }
     public String getPhone() { return phone; }
-    public CustomerStatus getStatus() { return status; }
-    public OffsetDateTime getCreatedAt() { return createdAt; }
-    public OffsetDateTime getUpdatedAt() { return updatedAt; }
-
-    public boolean isActive() {
-        return status == CustomerStatus.ACTIVE;
-    }
+    public String getAddress() { return address; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

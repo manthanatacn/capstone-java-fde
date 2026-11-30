@@ -102,9 +102,11 @@ export default function LoginPage() {
 }
 
 const DEMO_ACCOUNTS = [
-  ['rohan.verma@example.com', 'Demo@1234', 'customer, no policies yet'],
-  ['aarav.sharma@example.com', 'Demo@1234', 'customer, term policy'],
-  ['meera.iyer@example.com', 'Demo@1234', 'customer, overdue installment'],
+  // seeded per-user passwords (local-auth-data.sql)
+  ['neha@gmail.com', 'Demo@1234', 'customer, no policies yet'],
+  ['rahul@gmail.com', 'Demo@1234', 'customer, health policy'],
+  ['priya@gmail.com', 'Demo@1234', 'customer, life policy'],
+  ['amit@gmail.com', 'Demo@1234', 'customer, motor policy'],
   ['ops.desk@example.com', 'Ops@1234', 'operations staff'],
 ];
 

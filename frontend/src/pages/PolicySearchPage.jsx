@@ -131,7 +131,7 @@ export default function PolicySearchPage() {
             <Field id="searchCustomerName" label="Customer Name" hint="Part of the name is enough, at least 2 characters.">
               <input type="text" autoComplete="off" value={form.customerName} onChange={update('customerName')} />
             </Field>
-            <Field id="searchPolicyNumber" label="Policy Identifier" hint="For example HDP-2026-0001.">
+            <Field id="searchPolicyNumber" label="Policy Identifier" hint="For example HDK-2026-1001.">
               <input type="text" autoComplete="off" value={form.policyNumber} onChange={update('policyNumber')} />
             </Field>
             <Field id="searchDateOfBirth" label="Date of Birth" hint="Use together with a Policy Identifier.">

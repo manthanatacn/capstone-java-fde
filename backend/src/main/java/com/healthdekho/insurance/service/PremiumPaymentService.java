@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -79,10 +81,7 @@ public class PremiumPaymentService {
             receiptLines.add(apply(line, request.paymentMethod(), today));
         }
         PremiumPaymentStatus premiumPaymentStatus = PolicyLookupService.premiumPaymentStatus(schedule);
-        if (premiumPaymentStatus == PremiumPaymentStatus.FULLY_PAID) {
-            policy.markFullyPaid(today);
-        }
-        // flush inside the transaction so an optimistic-lock or constraint failure is translated here
+        // flush inside the transaction so a constraint failure is translated here
         // and mapped to 409 by the global handler, instead of escaping from the commit
         installments.flush();
 
@@ -119,6 +118,12 @@ public class PremiumPaymentService {
                             Money.isPositive(penalty) ? ", including a late penalty of " + Formats.rupees(penalty) : "",
                             Formats.rupees(line.amount())));
         }
+        if (Money.isPositive(penalty) && line.amount().compareTo(penalty) <= 0) {
+            // the ledger records premium and penalty separately and the premium part must be positive
+            throw new BusinessRuleException("AMOUNT_BELOW_PENALTY",
+                    "Installment %d is past its grace period, so a late penalty of %s applies. Pay more than the penalty."
+                            .formatted(number, Formats.rupees(penalty)));
+        }
         return new CheckedLine(installment, line.amount(), penalty);
     }
 
@@ -127,11 +132,18 @@ public class PremiumPaymentService {
         installment.applyPenalty(line.penalty());
         installment.recordPayment(line.amount());
         installment.setPaymentStatus(PolicyLookupService.resolveStatus(installment, today));
-        String reference = "TXN-HD-%06d".formatted(payments.nextTransactionSequence());
-        payments.save(new PremiumPayment(installment, reference, today, line.amount(), line.penalty(), method));
+        String suffix = newReferenceSuffix();
+        String reference = "TXN-HD-" + suffix;
+        payments.save(new PremiumPayment(installment, "REC-HD-" + suffix, reference, today, line.amount(),
+                line.penalty(), method));
 
         return new PaymentReceiptResponse.Line(reference, installment.getInstallmentNumber(), line.amount(),
                 line.penalty(), installment.getPaymentStatus(), installment.getOutstandingAmount());
+    }
+
+    /** 12 random hex digits; the unique transaction_reference constraint guards the (tiny) chance of a clash. */
+    private static String newReferenceSuffix() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
     }
 
     private static PremiumInstallment installmentOf(Map<Long, PremiumInstallment> schedule, Long installmentId) {

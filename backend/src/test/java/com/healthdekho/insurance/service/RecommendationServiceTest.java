@@ -3,6 +3,9 @@ package com.healthdekho.insurance.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,11 +39,11 @@ import com.healthdekho.insurance.domain.Suitability;
 import com.healthdekho.insurance.dto.recommendation.RecommendationRequest;
 import com.healthdekho.insurance.dto.recommendation.RecommendationResponse;
 import com.healthdekho.insurance.dto.recommendation.RecommendedProductResponse;
-import com.healthdekho.insurance.entity.AiRecommendationRequest;
 import com.healthdekho.insurance.entity.Customer;
 import com.healthdekho.insurance.entity.CustomerPolicy;
 import com.healthdekho.insurance.entity.InsuranceProduct;
-import com.healthdekho.insurance.repository.AiRecommendationRequestRepository;
+import com.healthdekho.insurance.entity.PolicyRecommendation;
+import com.healthdekho.insurance.repository.PolicyRecommendationRepository;
 import com.healthdekho.insurance.repository.CustomerPolicyRepository;
 import com.healthdekho.insurance.repository.CustomerRepository;
 import com.healthdekho.insurance.repository.InsuranceProductRepository;
@@ -51,90 +54,92 @@ class RecommendationServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 25);
-    private static final AuthenticatedUser USER = new AuthenticatedUser(1001L, "a@example.com", "Aarav", Role.CUSTOMER);
+    private static final AuthenticatedUser USER = new AuthenticatedUser(1L, "rahul@gmail.com", "Rahul Sharma", Role.CUSTOMER);
 
     @Mock CustomerRepository customers;
     @Mock InsuranceProductRepository products;
     @Mock CustomerPolicyRepository policies;
-    @Mock AiRecommendationRequestRepository requests;
+    @Mock PolicyRecommendationRepository recommendations;
     @Mock InsuranceAdvisor advisor;
     @Captor ArgumentCaptor<List<InsuranceProduct>> candidatesCaptor;
 
-    private final Customer customer = withId(new Customer("a@example.com", "x", "Aarav", LocalDate.of(1990, 4, 15),
-            "9876501001"), 1001L);
-    private final InsuranceProduct heldTerm = product(201L, "HD-TERM-001", PolicyType.TERM, 18, 60);
-    private final InsuranceProduct health = product(202L, "HD-HEALTH-001", PolicyType.HEALTH, 18, 65);
-    private final InsuranceProduct savings = product(203L, "HD-SAV-001", PolicyType.SAVINGS, 21, 55);
-    private final InsuranceProduct critical = product(204L, "HD-CRIT-001", PolicyType.HEALTH, 25, 60);
-    private final InsuranceProduct pension = product(206L, "HD-RET-001", PolicyType.RETIREMENT, 30, 55);
-    private final InsuranceProduct seniorsOnly = product(209L, "HD-SENIOR-001", PolicyType.HEALTH, 55, 75);
+    // aged 36 on TODAY
+    private final Customer customer = withId(new Customer("Rahul Sharma", LocalDate.of(1990, 4, 15),
+            "rahul@gmail.com", "9876543210", "Delhi"), 1L);
+    private final InsuranceProduct heldLife = product(1L, "LIFE001", PolicyType.LIFE, 18, 60);
+    private final InsuranceProduct health = product(2L, "HEALTH001", PolicyType.HEALTH, 18, 65);
+    private final InsuranceProduct motor = product(3L, "MOTOR001", PolicyType.MOTOR, 21, 55);
+    private final InsuranceProduct family = product(4L, "HEALTH002", PolicyType.HEALTH, 25, 60);
+    private final InsuranceProduct life2 = product(5L, "LIFE002", PolicyType.LIFE, 30, 55);
+    private final InsuranceProduct seniorsOnly = product(6L, "HEALTH-SENIOR", PolicyType.HEALTH, 55, 75);
 
     private RecommendationService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new RecommendationService(customers, products, policies, requests, advisor, new RuleBasedRanker(),
+        service = new RecommendationService(customers, products, policies, recommendations, advisor, new RuleBasedRanker(),
                 new AiProperties("rec-v1", 3), clock);
-        when(customers.findById(1001L)).thenReturn(Optional.of(customer));
-        when(policies.findByCustomerIdOrderByStartDateDesc(1001L)).thenReturn(List.of(
-                new CustomerPolicy("HDP-2026-0001", customer, heldTerm, TODAY, TODAY.plusYears(20),
-                        new BigDecimal("300000.00"))));
+        when(customers.findById(1L)).thenReturn(Optional.of(customer));
+        when(policies.findByCustomerIdOrderByStartDateDesc(1L)).thenReturn(List.of(
+                new CustomerPolicy("HDK-2026-1001", customer, heldLife, TODAY, TODAY.plusYears(10),
+                        new BigDecimal("102000.00"))));
         when(products.findByActiveTrueOrderByPolicyTypeAscPolicyNameAsc())
-                .thenReturn(List.of(heldTerm, health, critical, savings, pension, seniorsOnly));
-        when(requests.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+                .thenReturn(List.of(heldLife, health, family, motor, life2, seniorsOnly));
+        // not every test saves (no picks means no rows), so this stub is lenient
+        lenient().when(recommendations.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
     void hallucinatedCodesAreDropped() {
-        modelReturns(pick("HD-FAKE-999"), pick("HD-HEALTH-001"), pick("hd-sav-001 "));
+        modelReturns(pick("FAKE-999"), pick("HEALTH001"), pick("motor001 "));
 
         RecommendationResponse response = service.recommend(USER, goals("health"));
 
         assertThat(response.source()).isEqualTo(GenerationSource.MODEL);
         assertThat(response.items()).extracting(RecommendedProductResponse::productCode)
-                .containsExactly("HD-HEALTH-001", "HD-SAV-001");
+                .containsExactly("HEALTH001", "MOTOR001");
         assertThat(response.items()).extracting(RecommendedProductResponse::rank).containsExactly(1, 2);
         assertThat(response.notice()).isNull();
     }
 
     @Test
     void duplicatesAreDropped() {
-        modelReturns(pick("HD-HEALTH-001"), pick("HD-HEALTH-001"), pick("HD-RET-001"));
+        modelReturns(pick("HEALTH001"), pick("HEALTH001"), pick("LIFE002"));
 
         RecommendationResponse response = service.recommend(USER, goals("health"));
 
         assertThat(response.items()).extracting(RecommendedProductResponse::productCode)
-                .containsExactly("HD-HEALTH-001", "HD-RET-001");
+                .containsExactly("HEALTH001", "LIFE002");
     }
 
     @Test
     void heldAndIneligibleProductsAreNeverSentOrReturned() {
-        modelReturns(pick("HD-TERM-001"), pick("HD-SENIOR-001"), pick("HD-CRIT-001"));
+        modelReturns(pick("LIFE001"), pick("HEALTH-SENIOR"), pick("HEALTH002"));
 
         RecommendationResponse response = service.recommend(USER, goals("cover"));
 
         verify(advisor).rank(any(), candidatesCaptor.capture());
         assertThat(candidatesCaptor.getValue()).extracting(InsuranceProduct::getProductCode)
-                .doesNotContain("HD-TERM-001", "HD-SENIOR-001");
+                .doesNotContain("LIFE001", "HEALTH-SENIOR");
         assertThat(response.items()).extracting(RecommendedProductResponse::productCode)
-                .containsExactly("HD-CRIT-001");
+                .containsExactly("HEALTH002");
     }
 
     @Test
     void typeFilterIsAppliedBeforeTheModelCall() {
-        modelReturns(pick("HD-HEALTH-001"));
+        modelReturns(pick("HEALTH001"));
 
         service.recommend(USER, new RecommendationRequest(null, null, null, PolicyType.HEALTH));
 
         verify(advisor).rank(any(), candidatesCaptor.capture());
         assertThat(candidatesCaptor.getValue()).extracting(InsuranceProduct::getProductCode)
-                .containsExactly("HD-HEALTH-001", "HD-CRIT-001");
+                .containsExactly("HEALTH001", "HEALTH002");
     }
 
     @Test
     void resultIsCappedAtTheConfiguredMaximum() {
-        modelReturns(pick("HD-HEALTH-001"), pick("HD-CRIT-001"), pick("HD-SAV-001"), pick("HD-RET-001"));
+        modelReturns(pick("HEALTH001"), pick("HEALTH002"), pick("MOTOR001"), pick("LIFE002"));
 
         RecommendationResponse response = service.recommend(USER, goals("anything"));
 
@@ -163,23 +168,23 @@ class RecommendationServiceTest {
 
     @Test
     void answerWithOnlyInvalidCodesFallsBack() {
-        modelReturns(pick("HD-TERM-001"), pick("NOPE"));
+        modelReturns(pick("LIFE001"), pick("NOPE"));
 
         RecommendationResponse response = service.recommend(USER, goals("health"));
 
         assertThat(response.source()).isEqualTo(GenerationSource.RULE_BASED);
         assertThat(response.items()).isNotEmpty()
-                .extracting(RecommendedProductResponse::productCode).doesNotContain("HD-TERM-001", "NOPE");
+                .extracting(RecommendedProductResponse::productCode).doesNotContain("LIFE001", "NOPE");
     }
 
     @Test
     void picksWithoutReasonOrSuitabilityAreDropped() {
-        modelReturns(new AdvisorPick("HD-HEALTH-001", " ", Suitability.HIGH),
-                new AdvisorPick("HD-CRIT-001", "Good fit.", null), pick("HD-SAV-001"));
+        modelReturns(new AdvisorPick("HEALTH001", " ", Suitability.HIGH),
+                new AdvisorPick("HEALTH002", "Good fit.", null), pick("MOTOR001"));
 
         RecommendationResponse response = service.recommend(USER, goals("health"));
 
-        assertThat(response.items()).extracting(RecommendedProductResponse::productCode).containsExactly("HD-SAV-001");
+        assertThat(response.items()).extracting(RecommendedProductResponse::productCode).containsExactly("MOTOR001");
     }
 
     @Test
@@ -193,12 +198,12 @@ class RecommendationServiceTest {
         assertThat(response.source()).isEqualTo(GenerationSource.RULE_BASED);
         assertThat(response.items()).isEmpty();
         assertThat(response.notice()).contains("no products open to someone aged 80");
-        verify(requests).save(any(AiRecommendationRequest.class));
+        verify(recommendations, never()).save(any());
     }
 
     @Test
     void ageComesFromTheProfileUnlessADateOfBirthIsGiven() {
-        modelReturns(pick("HD-HEALTH-001"));
+        modelReturns(pick("HEALTH001"));
 
         assertThat(service.recommend(USER, goals("health")).calculatedAge()).isEqualTo(36);
         assertThat(service.recommend(USER, new RecommendationRequest(LocalDate.of(2000, 11, 26), null, null, null))
@@ -206,21 +211,24 @@ class RecommendationServiceTest {
     }
 
     @Test
-    void modelMetadataAndPromptAreRecorded() {
-        when(advisor.rank(any(), anyList())).thenReturn(new InsuranceAdvisor.Result(List.of(pick("HD-HEALTH-001")),
+    void oneRowIsSavedPerRecommendedProduct() {
+        when(advisor.rank(any(), anyList())).thenReturn(new InsuranceAdvisor.Result(
+                List.of(pick("HEALTH001"), new AdvisorPick("HEALTH002", "Covers the family.", Suitability.HIGH)),
                 "gpt-4o-mini", "gpt-4o-mini-2024-07-18", "the prompt"));
-        ArgumentCaptor<AiRecommendationRequest> saved = ArgumentCaptor.forClass(AiRecommendationRequest.class);
+        ArgumentCaptor<PolicyRecommendation> saved = ArgumentCaptor.forClass(PolicyRecommendation.class);
 
         service.recommend(USER, new RecommendationRequest(null, "  health  ", 1, null));
 
-        verify(requests).save(saved.capture());
-        AiRecommendationRequest request = saved.getValue();
-        assertThat(request.getInsuranceGoals()).isEqualTo("health");
-        assertThat(request.getModelName()).isEqualTo("gpt-4o-mini");
-        assertThat(request.getModelVersion()).isEqualTo("gpt-4o-mini-2024-07-18");
-        assertThat(request.getPromptVersion()).isEqualTo("rec-v1");
-        assertThat(request.getPromptText()).isEqualTo("the prompt");
-        assertThat(request.getItems()).hasSize(1);
+        verify(recommendations, times(2)).save(saved.capture());
+        List<PolicyRecommendation> rows = saved.getAllValues();
+        assertThat(rows).extracting(row -> row.getProduct().getProductCode()).containsExactly("HEALTH001", "HEALTH002");
+        PolicyRecommendation second = rows.get(1);
+        assertThat(second.getCustomer()).isSameAs(customer);
+        assertThat(second.getCustomerGoal()).isEqualTo("health. Preferred term: 1 year");
+        assertThat(second.getCustomerAge()).isEqualTo(36);
+        assertThat(second.getRecommendationReason()).isEqualTo("Covers the family.");
+        assertThat(second.getSuitabilityDescription()).isEqualTo("HIGH");
+        assertThat(second.getAiModel()).isEqualTo("gpt-4o-mini");
     }
 
     private void modelReturns(AdvisorPick... picks) {
@@ -237,7 +245,7 @@ class RecommendationServiceTest {
     }
 
     private static InsuranceProduct product(Long id, String code, PolicyType type, int minAge, int maxAge) {
-        InsuranceProduct product = new InsuranceProduct(code, code + " plan", type, null, 120,
+        InsuranceProduct product = new InsuranceProduct(code, code + " plan", type, 10,
                 PremiumFrequency.YEARLY, new BigDecimal("5000.00"), new BigDecimal("500000.00"), minAge, maxAge);
         return withId(product, id);
     }

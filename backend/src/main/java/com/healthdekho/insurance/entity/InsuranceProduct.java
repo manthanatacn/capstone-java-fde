@@ -1,10 +1,8 @@
 package com.healthdekho.insurance.entity;
 
 import java.math.BigDecimal;
-import java.time.OffsetDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
-
+import com.healthdekho.insurance.domain.Formats;
 import com.healthdekho.insurance.domain.PolicyType;
 import com.healthdekho.insurance.domain.PremiumFrequency;
 
@@ -17,10 +15,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** Product master. Read-only from the application's point of view in the current scope. */
+/** Product master (table {@code insurance_products}). Read-only from the application's point of view. */
 @Entity
-@Table(name = "insurance_product")
+@Table(name = "insurance_products")
 public class InsuranceProduct {
+
+    static final int DEFAULT_MIN_ENTRY_AGE = 18;
+    static final int DEFAULT_MAX_ENTRY_AGE = 65;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,74 +31,74 @@ public class InsuranceProduct {
     @Column(name = "product_code", nullable = false, unique = true, length = 30)
     private String productCode;
 
-    @Column(name = "policy_name", nullable = false, length = 120)
+    @Column(name = "policy_name", nullable = false, length = 150)
     private String policyName;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "policy_type", nullable = false, length = 20)
+    @Column(name = "policy_type", nullable = false, length = 50)
     private PolicyType policyType;
 
-    @Column(length = 500)
-    private String description;
+    @Column(name = "policy_term_years", nullable = false)
+    private int termYears;
 
-    @Column(name = "term_months", nullable = false)
-    private int termMonths;
+    @Column(name = "sum_insured", nullable = false, precision = 15, scale = 2)
+    private BigDecimal sumInsured;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "premium_frequency", nullable = false, length = 20)
     private PremiumFrequency premiumFrequency;
 
-    @Column(name = "premium_amount", nullable = false, precision = 19, scale = 2)
+    @Column(name = "premium_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal premiumAmount;
 
-    @Column(name = "sum_insured", nullable = false, precision = 19, scale = 2)
-    private BigDecimal sumInsured;
+    @Column(name = "min_entry_age")
+    private Integer minEntryAge;
 
-    @Column(name = "min_entry_age", nullable = false)
-    private int minEntryAge;
+    @Column(name = "max_entry_age")
+    private Integer maxEntryAge;
 
-    @Column(name = "max_entry_age", nullable = false)
-    private int maxEntryAge;
-
-    @Column(nullable = false)
-    private boolean active = true;
-
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private OffsetDateTime createdAt;
+    @Column
+    private Boolean active;
 
     protected InsuranceProduct() {
     }
 
-    public InsuranceProduct(String productCode, String policyName, PolicyType policyType, String description,
-                            int termMonths, PremiumFrequency premiumFrequency, BigDecimal premiumAmount,
-                            BigDecimal sumInsured, int minEntryAge, int maxEntryAge) {
+    public InsuranceProduct(String productCode, String policyName, PolicyType policyType, int termYears,
+                            PremiumFrequency premiumFrequency, BigDecimal premiumAmount, BigDecimal sumInsured,
+                            int minEntryAge, int maxEntryAge) {
         this.productCode = productCode;
         this.policyName = policyName;
         this.policyType = policyType;
-        this.description = description;
-        this.termMonths = termMonths;
+        this.termYears = termYears;
         this.premiumFrequency = premiumFrequency;
         this.premiumAmount = premiumAmount;
         this.sumInsured = sumInsured;
         this.minEntryAge = minEntryAge;
         this.maxEntryAge = maxEntryAge;
+        this.active = true;
     }
 
     public Long getId() { return id; }
     public String getProductCode() { return productCode; }
     public String getPolicyName() { return policyName; }
     public PolicyType getPolicyType() { return policyType; }
-    public String getDescription() { return description; }
-    public int getTermMonths() { return termMonths; }
+    public int getTermYears() { return termYears; }
+    public int getTermMonths() { return termYears * 12; }
     public PremiumFrequency getPremiumFrequency() { return premiumFrequency; }
     public BigDecimal getPremiumAmount() { return premiumAmount; }
     public BigDecimal getSumInsured() { return sumInsured; }
-    public int getMinEntryAge() { return minEntryAge; }
-    public int getMaxEntryAge() { return maxEntryAge; }
-    public boolean isActive() { return active; }
+    public int getMinEntryAge() { return minEntryAge == null ? DEFAULT_MIN_ENTRY_AGE : minEntryAge; }
+    public int getMaxEntryAge() { return maxEntryAge == null ? DEFAULT_MAX_ENTRY_AGE : maxEntryAge; }
+    public boolean isActive() { return active == null || active; }
+
+    /** The schema has no description column, so a one-line summary is built from the product's terms. */
+    public String getDescription() {
+        return "%s cover of %s over %s, premium %s %s.".formatted(
+                policyType.label(), Formats.rupees(sumInsured), Formats.years(termYears),
+                Formats.rupees(premiumAmount), premiumFrequency.name().toLowerCase().replace('_', '-'));
+    }
 
     public boolean acceptsEntryAge(int age) {
-        return age >= minEntryAge && age <= maxEntryAge;
+        return age >= getMinEntryAge() && age <= getMaxEntryAge();
     }
 }

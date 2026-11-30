@@ -32,6 +32,9 @@ import com.healthdekho.insurance.support.IntegrationTest;
 
 class RecommendationApiTest extends IntegrationTest {
 
+    // seed data: Rahul (36) holds HEALTH001; Neha (34) holds nothing.
+    // Products: LIFE001 (18-60), HEALTH001 (18-65), MOTOR001 (18-80), HEALTH002 (18-65).
+
     @MockitoBean
     InsuranceAdvisor advisor;
 
@@ -39,59 +42,55 @@ class RecommendationApiTest extends IntegrationTest {
     JdbcTemplate jdbc;
 
     @Test
-    void aaravNeverGetsTheTermPlanHeAlreadyHolds() throws Exception {
-        modelReturns("HD-TERM-001", "HD-TERM-002");
+    void rahulNeverGetsTheHealthPlanHeAlreadyHolds() throws Exception {
+        modelReturns("HEALTH001", "HEALTH002");
 
-        recommend(AARAV, "{\"goals\":\"protect my family income\",\"policyType\":\"TERM\"}")
+        recommend(RAHUL, "{\"goals\":\"health cover for my family\",\"policyType\":\"HEALTH\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("MODEL"))
                 .andExpect(jsonPath("$.calculatedAge").value(36))
-                .andExpect(jsonPath("$.items[*].productCode").value(not(hasItem("HD-TERM-001"))))
-                .andExpect(jsonPath("$.items[0].productCode").value("HD-TERM-002"))
+                .andExpect(jsonPath("$.items[*].productCode").value(not(hasItem("HEALTH001"))))
+                .andExpect(jsonPath("$.items[0].productCode").value("HEALTH002"))
                 .andExpect(jsonPath("$.items[0].rank").value(1))
-                .andExpect(jsonPath("$.items[0].premiumAmount").value(6800.00));
+                .andExpect(jsonPath("$.items[0].premiumAmount").value(2000.00));
     }
 
     @Test
-    void requestAndItemsArePersisted() throws Exception {
-        modelReturns("HD-HEALTH-001", "HD-CRIT-001");
+    void oneRowPerRecommendedProductIsPersisted() throws Exception {
+        modelReturns("HEALTH001", "HEALTH002");
 
-        String body = recommend(ROHAN, "{\"goals\":\"health cover for my parents\",\"policyType\":\"HEALTH\"}")
+        String body = recommend(NEHA, "{\"goals\":\"health cover for my parents\",\"policyType\":\"HEALTH\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items", hasSize(2)))
                 .andReturn().getResponse().getContentAsString();
         JsonNode response = json.readTree(body);
-        long requestId = response.get("requestId").asLong();
+        long firstId = response.get("items").get(0).get("itemId").asLong();
+        long secondId = response.get("items").get(1).get("itemId").asLong();
+        assertThat(response.get("requestId").asLong()).isEqualTo(firstId);
 
-        Map<String, Object> row = jdbc.queryForMap("""
-                select customer_id, insurance_goals, preferred_policy_type, calculated_age, generation_source,
-                       model_name, model_version, prompt_version, prompt_text
-                from ai_recommendation_request where recommendation_request_id = ?""", requestId);
-        assertThat(row).containsEntry("customer_id", 1003L)
-                .containsEntry("insurance_goals", "health cover for my parents")
-                .containsEntry("preferred_policy_type", "HEALTH")
-                .containsEntry("calculated_age", 26)
-                .containsEntry("generation_source", "MODEL")
-                .containsEntry("model_name", "gpt-4o-mini")
-                .containsEntry("model_version", "gpt-4o-mini-2024-07-18")
-                .containsEntry("prompt_version", "rec-v1")
-                .containsEntry("prompt_text", "prompt sent to the model");
-
-        List<Map<String, Object>> items = jdbc.queryForList("""
-                select i.recommendation_item_id, p.product_code, i.rank_order, i.suitability, i.selected_for_registration
-                from ai_recommendation_item i join insurance_product p on p.product_id = i.product_id
-                where i.recommendation_request_id = ? order by i.rank_order""", requestId);
-        assertThat(items).extracting(item -> item.get("product_code")).containsExactly("HD-HEALTH-001", "HD-CRIT-001");
-        assertThat(items).extracting(item -> item.get("selected_for_registration")).containsOnly(false);
-        assertThat(items.getFirst().get("recommendation_item_id"))
-                .isEqualTo(response.get("items").get(0).get("itemId").asLong());
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                select c.email, p.product_code, r.customer_goal, r.customer_age, r.recommendation_reason,
+                       r.suitability_description, r.ai_model, r.created_at
+                from policy_recommendations r
+                join customers c on c.customer_id = r.customer_id
+                join insurance_products p on p.product_id = r.product_id
+                where r.recommendation_id in (?, ?) order by r.recommendation_id""", firstId, secondId);
+        assertThat(rows).extracting(row -> row.get("product_code")).containsExactly("HEALTH001", "HEALTH002");
+        assertThat(rows.getFirst())
+                .containsEntry("email", NEHA)
+                .containsEntry("customer_goal", "health cover for my parents. Preferred type: HEALTH")
+                .containsEntry("customer_age", 34)
+                .containsEntry("recommendation_reason", "Matches what you described.")
+                .containsEntry("suitability_description", "HIGH")
+                .containsEntry("ai_model", "gpt-4o-mini");
+        assertThat(rows.getFirst().get("created_at")).isNotNull();
     }
 
     @Test
     void modelFailureFallsBackToRulesWithoutAnError() throws Exception {
         when(advisor.rank(any(), anyList())).thenThrow(new IllegalStateException("AI API key is not configured"));
 
-        String body = recommend(ROHAN, "{\"goals\":\"medical and hospital costs\"}")
+        String body = recommend(NEHA, "{\"goals\":\"medical and hospital costs\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("RULE_BASED"))
                 .andExpect(jsonPath("$.modelName").value("rule-based"))
@@ -100,36 +99,39 @@ class RecommendationApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.items[0].policyType").value("HEALTH"))
                 .andReturn().getResponse().getContentAsString();
 
-        long requestId = json.readTree(body).get("requestId").asLong();
-        assertThat(jdbc.queryForObject(
-                "select generation_source from ai_recommendation_request where recommendation_request_id = ?",
-                String.class, requestId)).isEqualTo("RULE_BASED");
+        long firstId = json.readTree(body).get("items").get(0).get("itemId").asLong();
+        assertThat(jdbc.queryForObject("select ai_model from policy_recommendations where recommendation_id = ?",
+                String.class, firstId)).isEqualTo("rule-based");
     }
 
     @Test
     void noEligibleProductsSkipsTheModelAndExplains() throws Exception {
-        recommend(ROHAN, "{\"dateOfBirth\":\"1950-01-01\"}")
+        long before = recommendationCount();
+
+        recommend(NEHA, "{\"dateOfBirth\":\"1940-01-01\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.calculatedAge").value(76))
+                .andExpect(jsonPath("$.calculatedAge").value(86))
                 .andExpect(jsonPath("$.items", hasSize(0)))
                 .andExpect(jsonPath("$.notice").isNotEmpty());
 
         verifyNoInteractions(advisor);
+        assertThat(recommendationCount()).isEqualTo(before);
     }
 
     @Test
     void inactiveProductIsNeverRecommended() throws Exception {
-        modelReturns("HD-HEALTH-000", "HD-HEALTH-001");
+        addProduct("OLDHEALTH", 18, 65, false);
+        modelReturns("OLDHEALTH", "HEALTH001");
 
-        recommend(ROHAN, "{\"policyType\":\"HEALTH\"}")
+        recommend(NEHA, "{\"policyType\":\"HEALTH\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[*].productCode").value(everyItem(not("HD-HEALTH-000"))))
-                .andExpect(jsonPath("$.items[0].productCode").value("HD-HEALTH-001"));
+                .andExpect(jsonPath("$.items[*].productCode").value(everyItem(not("OLDHEALTH"))))
+                .andExpect(jsonPath("$.items[0].productCode").value("HEALTH001"));
     }
 
     @Test
     void requestWithNoInputsIsRejected() throws Exception {
-        recommend(ROHAN, "{\"goals\":\"   \"}")
+        recommend(NEHA, "{\"goals\":\"   \"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.recommendationRequest").isNotEmpty());
         verifyNoInteractions(advisor);
@@ -137,7 +139,7 @@ class RecommendationApiTest extends IntegrationTest {
 
     @Test
     void futureDateOfBirthIsRejected() throws Exception {
-        recommend(ROHAN, "{\"dateOfBirth\":\"2030-01-01\"}")
+        recommend(NEHA, "{\"dateOfBirth\":\"2030-01-01\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.dateOfBirth").value("Date of birth cannot be in the future"));
     }
@@ -145,7 +147,7 @@ class RecommendationApiTest extends IntegrationTest {
     @Test
     void outOfRangeTermAndLongGoalsAreRejected() throws Exception {
         String goals = "a".repeat(501);
-        recommend(ROHAN, "{\"goals\":\"" + goals + "\",\"preferredTermYears\":41}")
+        recommend(NEHA, "{\"goals\":\"" + goals + "\",\"preferredTermYears\":41}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.goals").isNotEmpty())
                 .andExpect(jsonPath("$.errors.preferredTermYears").isNotEmpty());
@@ -164,42 +166,56 @@ class RecommendationApiTest extends IntegrationTest {
 
     @Test
     void productsTheProfileAgeCannotRegisterAreNotSuggestedEvenForAnOlderTypedDateOfBirth() throws Exception {
-        // Rohan is 26 on his profile; HD-RET-001 needs 30-55, and registration checks the profile age
-        modelReturns("HD-RET-001", "HD-HEALTH-001");
+        // Neha is 34 on her profile; SENIOR001 needs 55-75, and registration checks the profile age
+        addProduct("SENIOR001", 55, 75, true);
+        modelReturns("SENIOR001", "HEALTH001");
 
-        recommend(ROHAN, "{\"dateOfBirth\":\"1980-05-05\"}")
+        recommend(NEHA, "{\"dateOfBirth\":\"1970-05-05\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.calculatedAge").value(46))
-                .andExpect(jsonPath("$.items[*].productCode", not(hasItem("HD-RET-001"))))
-                .andExpect(jsonPath("$.items[*].productCode", hasItem("HD-HEALTH-001")));
+                .andExpect(jsonPath("$.calculatedAge").value(56))
+                .andExpect(jsonPath("$.items[*].productCode", not(hasItem("SENIOR001"))))
+                .andExpect(jsonPath("$.items[*].productCode", hasItem("HEALTH001")));
     }
 
     @Test
     void fractionalTermIsRejectedNotTruncated() throws Exception {
-        recommend(ROHAN, "{\"preferredTermYears\":2.7}")
+        recommend(NEHA, "{\"preferredTermYears\":2.7}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.preferredTermYears").value("Enter a whole number."));
     }
 
     @Test
-    void preferredTermIsStoredAsTextLikeTheSpecSample() throws Exception {
-        modelReturns("HD-TERM-001");
+    void preferredTermIsStoredWithTheGoal() throws Exception {
+        modelReturns("LIFE001");
 
-        String body = recommend(ROHAN, "{\"preferredTermYears\":20}")
+        String body = recommend(NEHA, "{\"preferredTermYears\":20}")
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        long requestId = json.readTree(body).get("requestId").asLong();
+        long id = json.readTree(body).get("items").get(0).get("itemId").asLong();
         assertThat(jdbc.queryForObject(
-                "select preferred_term from ai_recommendation_request where recommendation_request_id = ?",
-                String.class, requestId)).isEqualTo("20 years");
+                "select customer_goal from policy_recommendations where recommendation_id = ?",
+                String.class, id)).isEqualTo("Preferred term: 20 years");
     }
 
     @Test
     void unknownPolicyTypeListsTheAllowedValues() throws Exception {
-        recommend(ROHAN, "{\"policyType\":\"CAR\"}")
+        recommend(NEHA, "{\"policyType\":\"CAR\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.policyType").value("Choose one of: TERM, HEALTH, SAVINGS, RETIREMENT."));
+                .andExpect(jsonPath("$.errors.policyType").value("Choose one of: LIFE, HEALTH, MOTOR."));
+    }
+
+    /** Extra HEALTH product for one test; rolled back with the test. */
+    private void addProduct(String code, int minAge, int maxAge, boolean active) {
+        jdbc.update("""
+                insert into insurance_products (product_code, policy_name, policy_type, policy_term_years,
+                    sum_insured, premium_frequency, premium_amount, min_entry_age, max_entry_age, active)
+                values (?, ?, 'HEALTH', 5, 300000, 'MONTHLY', 900, ?, ?, ?)""",
+                code, code + " Plan", minAge, maxAge, active);
+    }
+
+    private long recommendationCount() {
+        return jdbc.queryForObject("select count(*) from policy_recommendations", Long.class);
     }
 
     private ResultActions recommend(String email, String body) throws Exception {

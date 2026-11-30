@@ -8,6 +8,10 @@ spring:
     import: optional:file:../.env[.properties],optional:file:.env[.properties]
   profiles:
     default: dev
+  cloud:
+    aws:
+      secretsmanager:
+        enabled: false        # only the prod profile talks to AWS Secrets Manager
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -15,6 +19,8 @@ spring:
   sql:
     init:
       mode: always            # schema.sql / data.sql are idempotent
+      # local setup: per-user sign-in lives in its own table next to the business schema
+      schema-locations: classpath:schema.sql,classpath:local-auth-schema.sql
       continue-on-error: false
   jpa:
     open-in-view: false
@@ -35,6 +41,8 @@ spring:
     retry:
       max-attempts: 2
     model:
+      # which chat model answers recommendations: openai (any OpenAI-compatible endpoint) or bedrock-converse
+      chat: ${AI_PROVIDER:openai}
       embedding: none
       image: none
       audio:
@@ -50,6 +58,19 @@ spring:
         options:
           model: ${AI_MODEL:gpt-4o-mini}
           temperature: 0.2
+    bedrock:
+      aws:
+        region: ${AI_BEDROCK_REGION:${AWS_REGION:us-east-1}}
+        timeout: 30s
+        # No keys here: the AWS default credential chain is used, i.e. AWS_ACCESS_KEY_ID /
+        # AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN from the environment, ~/.aws, or the
+        # instance role on Elastic Beanstalk.
+      converse:
+        chat:
+          # a model ID or inference profile ID enabled in the Bedrock console for this region
+          model: "${AI_BEDROCK_MODEL:amazon.nova-lite-v1:0}"
+          temperature: 0.2
+          max-tokens: 1000
 
 server:
   port: ${PORT:8080}
@@ -64,7 +85,9 @@ app:
       ttl: ${JWT_TTL:2h}
       issuer: healthdekho
   cors:
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+    # CORS_ALLOWED_ORIGINS is the name used on Elastic Beanstalk; CORS_ORIGINS still works.
+    # Not needed when the web app is bundled into the jar (same origin).
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:${CORS_ORIGINS:http://localhost:5173}}
   ai:
     prompt-version: rec-v1
     max-recommendations: 3

@@ -36,7 +36,7 @@ import com.healthdekho.insurance.support.TestClockConfig;
 class PolicySearchServiceTest {
 
     private static final AuthenticatedUser STAFF = new AuthenticatedUser(9001L, "ops@x", "Ops", Role.STAFF);
-    private static final AuthenticatedUser AARAV = new AuthenticatedUser(1001L, "aarav@x", "Aarav", Role.CUSTOMER);
+    private static final AuthenticatedUser RAHUL = new AuthenticatedUser(1L, "rahul@x", "Rahul", Role.CUSTOMER);
     private static final LocalDate DOB = LocalDate.of(1990, 4, 15);
 
     @Mock
@@ -54,36 +54,36 @@ class PolicySearchServiceTest {
     void policyNumberAloneSearchesByNumber() {
         when(repository.findOneByPolicyNumber(any(), any())).thenReturn(Optional.empty());
 
-        service.search(new PolicySearchCriteria(" hdp-2026-0001 ", null, null), 0, 10, STAFF);
+        service.search(new PolicySearchCriteria(" hdk-2026-1001 ", null, null), 0, 10, STAFF);
 
-        verify(repository).findOneByPolicyNumber(eq("HDP-2026-0001"), isNull());
+        verify(repository).findOneByPolicyNumber(eq("HDK-2026-1001"), isNull());
     }
 
     @Test
     void customerNameAloneSearchesByName() {
         when(repository.findByCustomerName(any(), any(), any())).thenReturn(Page.empty());
 
-        service.search(new PolicySearchCriteria("", "meera", null), 0, 10, STAFF);
+        service.search(new PolicySearchCriteria("", "priya", null), 0, 10, STAFF);
 
-        verify(repository).findByCustomerName(eq("meera"), isNull(), any());
+        verify(repository).findByCustomerName(eq("priya"), isNull(), any());
     }
 
     @Test
     void policyNumberWithDateOfBirthSearchesByBoth() {
         when(repository.findOneByPolicyNumberAndDateOfBirth(any(), any(), any())).thenReturn(Optional.empty());
 
-        service.search(new PolicySearchCriteria("HDP-2026-0001", null, DOB), 0, 10, STAFF);
+        service.search(new PolicySearchCriteria("HDK-2026-1001", null, DOB), 0, 10, STAFF);
 
-        verify(repository).findOneByPolicyNumberAndDateOfBirth(eq("HDP-2026-0001"), eq(DOB), isNull());
+        verify(repository).findOneByPolicyNumberAndDateOfBirth(eq("HDK-2026-1001"), eq(DOB), isNull());
     }
 
     @Test
     void customersAreRestrictedToTheirOwnPolicies() {
         when(repository.findByCustomerName(any(), any(), any())).thenReturn(Page.empty());
 
-        service.search(new PolicySearchCriteria(null, "meera", null), 0, 10, AARAV);
+        service.search(new PolicySearchCriteria(null, "priya", null), 0, 10, RAHUL);
 
-        verify(repository).findByCustomerName(eq("meera"), eq(1001L), any());
+        verify(repository).findByCustomerName(eq("priya"), eq(1L), any());
     }
 
     @ParameterizedTest(name = "number={0}, name={1}, dob={2}")
@@ -91,9 +91,9 @@ class PolicySearchServiceTest {
             "null, null, null",
             "'  ', '  ', null",
             "null, null, 1990-04-15",
-            "null, Aarav, 1990-04-15",
-            "HDP-2026-0001, Aarav, null",
-            "HDP-2026-0001, Aarav, 1990-04-15"
+            "null, Rahul, 1990-04-15",
+            "HDK-2026-1001, Rahul, null",
+            "HDK-2026-1001, Rahul, 1990-04-15"
     })
     void unsupportedCombinationsAreRejected(String number, String name, LocalDate dob) {
         assertThatThrownBy(() -> service.search(new PolicySearchCriteria(number, name, dob), 0, 10, STAFF))
@@ -115,7 +115,7 @@ class PolicySearchServiceTest {
     void pageSizeIsCappedAndSortedByPolicyNumber() {
         when(repository.findByCustomerName(any(), any(), any())).thenReturn(Page.empty());
 
-        service.search(new PolicySearchCriteria(null, "meera", null), -1, 500, STAFF);
+        service.search(new PolicySearchCriteria(null, "priya", null), -1, 500, STAFF);
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(repository).findByCustomerName(any(), any(), pageable.capture());

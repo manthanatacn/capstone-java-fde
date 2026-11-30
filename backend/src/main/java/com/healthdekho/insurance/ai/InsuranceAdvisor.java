@@ -22,6 +22,14 @@ public class InsuranceAdvisor {
 
     static final String UNCONFIGURED_KEY = "not-configured";
 
+    private static final String BEDROCK = "'${spring.ai.model.chat:openai}' == 'bedrock-converse'";
+    /** The configured model of whichever provider AI_PROVIDER selects. */
+    private static final String MODEL_NAME = "#{" + BEDROCK
+            + " ? '${spring.ai.bedrock.converse.chat.model:}' : '${spring.ai.openai.chat.options.model:}'}";
+    /** Bedrock authenticates with AWS credentials (resolved per call), so it counts as configured. */
+    private static final String API_KEY = "#{" + BEDROCK
+            + " ? 'aws-credentials' : '${spring.ai.openai.api-key:}'}";
+
     private static final String SYSTEM_PROMPT = """
             You are an insurance advisor for HealthDekho. Recommend up to %d products for the customer \
             described in the user message.
@@ -41,8 +49,8 @@ public class InsuranceAdvisor {
     private final boolean configured;
 
     public InsuranceAdvisor(ChatClient.Builder chatClientBuilder, AiProperties properties,
-                            @Value("${spring.ai.openai.chat.options.model}") String modelName,
-                            @Value("${spring.ai.openai.api-key:}") String apiKey) {
+                            @Value(MODEL_NAME) String modelName,
+                            @Value(API_KEY) String apiKey) {
         this.chatClient = chatClientBuilder.build();
         this.properties = properties;
         this.modelName = modelName;

@@ -1,12 +1,18 @@
-# Integration tests use a separate database on the same local PostgreSQL (see dev/docker-compose.yml).
+# Integration tests use their own database. By default that is healthdekho_test on a local PostgreSQL
+# (see dev/docker-compose.yml). To use another one (e.g. a Neon database), copy .env.test.example to
+# .env.test in the repo root or backend/ and fill it in. Real environment variables still win over it.
+# The TEST_DB_* names are separate from DB_* on purpose, so the app's .env can never point tests at
+# the real database.
 spring:
+  config:
+    import: optional:file:../.env.test[.properties],optional:file:.env.test[.properties]
   datasource:
     url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/healthdekho_test}
-    username: ${DB_USERNAME:healthdekho}
-    password: ${DB_PASSWORD:healthdekho}
+    username: ${TEST_DB_USERNAME:healthdekho}
+    password: ${TEST_DB_PASSWORD:healthdekho}
   sql:
     init:
-      data-locations: classpath:data.sql,classpath:demo-data.sql
+      data-locations: classpath:data.sql,classpath:local-auth-data.sql
   ai:
     openai:
       api-key: test-key-not-used

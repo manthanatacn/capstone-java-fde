@@ -2,12 +2,9 @@ package com.healthdekho.insurance.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import com.healthdekho.insurance.domain.PolicyStatus;
 import com.healthdekho.insurance.domain.PremiumFrequency;
@@ -28,12 +25,12 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 /**
- * A policy registered by a customer. Premium, frequency and cover are copied from the product
- * at registration time: they are the contracted values and must not change if the product
- * master is edited later.
+ * A policy registered by a customer (table {@code customer_policies}). Term, premium, frequency and
+ * cover are copied from the product at registration time: they are the contracted values and must not
+ * change if the product master is edited later.
  */
 @Entity
-@Table(name = "customer_policy")
+@Table(name = "customer_policies")
 public class CustomerPolicy {
 
     @Id
@@ -41,7 +38,7 @@ public class CustomerPolicy {
     @Column(name = "policy_id")
     private Long id;
 
-    @Column(name = "policy_number", nullable = false, unique = true, length = 20)
+    @Column(name = "policy_number", nullable = false, unique = true, length = 40)
     private String policyNumber;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -52,44 +49,39 @@ public class CustomerPolicy {
     @JoinColumn(name = "product_id", nullable = false)
     private InsuranceProduct product;
 
-    @Column(name = "start_date", nullable = false)
+    @Column(name = "policy_start_date", nullable = false)
     private LocalDate startDate;
 
-    @Column(name = "maturity_date", nullable = false)
+    @Column(name = "policy_maturity_date", nullable = false)
     private LocalDate maturityDate;
+
+    @Column(name = "policy_term_years", nullable = false)
+    private int termYears;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "premium_frequency", nullable = false, length = 20)
     private PremiumFrequency premiumFrequency;
 
-    @Column(name = "premium_amount", nullable = false, precision = 19, scale = 2)
+    @Column(name = "premium_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal premiumAmount;
 
-    @Column(name = "sum_insured", nullable = false, precision = 19, scale = 2)
+    @Column(name = "sum_insured", nullable = false, precision = 15, scale = 2)
     private BigDecimal sumInsured;
 
-    /** The contract total at registration (PDF: premium × installments). Late penalties are tracked per installment. */
-    @Column(name = "total_premium_payable", nullable = false, precision = 19, scale = 2)
+    /** The contract total at registration (premium × installments). Late penalties are tracked per installment. */
+    @Column(name = "total_premium_payable", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalPremiumPayable;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(name = "policy_status", length = 20)
     private PolicyStatus status = PolicyStatus.ACTIVE;
-
-    @Column(name = "fully_paid_on")
-    private LocalDate fullyPaidOn;
 
     @OneToMany(mappedBy = "policy", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("installmentNumber ASC")
     private List<PremiumInstallment> installments = new ArrayList<>();
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private LocalDateTime createdAt;
 
     protected CustomerPolicy() {
     }
@@ -101,6 +93,7 @@ public class CustomerPolicy {
         this.product = product;
         this.startDate = startDate;
         this.maturityDate = maturityDate;
+        this.termYears = product.getTermYears();
         this.premiumFrequency = product.getPremiumFrequency();
         this.premiumAmount = product.getPremiumAmount();
         this.sumInsured = product.getSumInsured();
@@ -112,16 +105,12 @@ public class CustomerPolicy {
         installment.attachTo(this);
     }
 
-    /** Records the day the last installment was paid. Cover is unaffected: the policy stays ACTIVE. */
-    public void markFullyPaid(LocalDate paidOn) {
-        if (fullyPaidOn == null) {
-            this.fullyPaidOn = paidOn;
-        }
-    }
-
     /** No job writes MATURED, so maturity is read from the date: ADR-5 applies to cover as it does to payments. */
     public PolicyStatus effectiveStatus(LocalDate today) {
-        return today.isAfter(maturityDate) ? PolicyStatus.MATURED : status;
+        if (!today.isBefore(maturityDate)) {
+            return PolicyStatus.MATURED;
+        }
+        return status == null ? PolicyStatus.ACTIVE : status;
     }
 
     public Long getId() { return id; }
@@ -130,17 +119,13 @@ public class CustomerPolicy {
     public InsuranceProduct getProduct() { return product; }
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getMaturityDate() { return maturityDate; }
+    public int getTermYears() { return termYears; }
+    public int getTermMonths() { return termYears * 12; }
     public PremiumFrequency getPremiumFrequency() { return premiumFrequency; }
     public BigDecimal getPremiumAmount() { return premiumAmount; }
     public BigDecimal getSumInsured() { return sumInsured; }
     public BigDecimal getTotalPremiumPayable() { return totalPremiumPayable; }
     public PolicyStatus getStatus() { return status; }
-    public LocalDate getFullyPaidOn() { return fullyPaidOn; }
     public List<PremiumInstallment> getInstallments() { return installments; }
-    public OffsetDateTime getCreatedAt() { return createdAt; }
-
-    /** Term is not stored on the policy; it is a product rule (spec 5.1: no duplicated term rules). */
-    public int getTermMonths() {
-        return product.getTermMonths();
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

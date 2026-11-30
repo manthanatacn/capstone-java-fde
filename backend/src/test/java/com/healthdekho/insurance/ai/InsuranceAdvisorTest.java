@@ -27,7 +27,7 @@ class InsuranceAdvisorTest {
     private static final AiProperties PROPERTIES = new AiProperties("rec-v1", 3);
 
     private final InsuranceProduct health = new InsuranceProduct("HD-HEALTH-001", "Family Health", PolicyType.HEALTH,
-            "Floater cover", 12, PremiumFrequency.YEARLY, new BigDecimal("18000.00"), new BigDecimal("1000000.00"),
+            1, PremiumFrequency.YEARLY, new BigDecimal("18000.00"), new BigDecimal("1000000.00"),
             18, 65);
 
     @Test

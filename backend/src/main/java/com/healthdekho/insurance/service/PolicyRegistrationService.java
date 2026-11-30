@@ -18,7 +18,7 @@ import com.healthdekho.insurance.dto.policy.RegisterPolicyRequest;
 import com.healthdekho.insurance.dto.policy.RegistrationPreviewResponse;
 import com.healthdekho.insurance.dto.policy.RegistrationPreviewResponse.CustomerDetails;
 import com.healthdekho.insurance.dto.policy.RegistrationResultResponse;
-import com.healthdekho.insurance.entity.AiRecommendationItem;
+import com.healthdekho.insurance.entity.PolicyRecommendation;
 import com.healthdekho.insurance.entity.Customer;
 import com.healthdekho.insurance.entity.CustomerPolicy;
 import com.healthdekho.insurance.entity.InsuranceProduct;
@@ -26,7 +26,7 @@ import com.healthdekho.insurance.entity.PremiumInstallment;
 import com.healthdekho.insurance.exception.BusinessRuleException;
 import com.healthdekho.insurance.exception.ConflictException;
 import com.healthdekho.insurance.exception.ResourceNotFoundException;
-import com.healthdekho.insurance.repository.AiRecommendationItemRepository;
+import com.healthdekho.insurance.repository.PolicyRecommendationRepository;
 import com.healthdekho.insurance.repository.CustomerPolicyRepository;
 import com.healthdekho.insurance.repository.CustomerRepository;
 import com.healthdekho.insurance.repository.InsuranceProductRepository;
@@ -40,16 +40,16 @@ public class PolicyRegistrationService {
     private final CustomerRepository customers;
     private final InsuranceProductRepository products;
     private final CustomerPolicyRepository policies;
-    private final AiRecommendationItemRepository recommendationItems;
+    private final PolicyRecommendationRepository recommendations;
     private final Clock clock;
 
     public PolicyRegistrationService(CustomerRepository customers, InsuranceProductRepository products,
                                      CustomerPolicyRepository policies,
-                                     AiRecommendationItemRepository recommendationItems, Clock clock) {
+                                     PolicyRecommendationRepository recommendations, Clock clock) {
         this.customers = customers;
         this.products = products;
         this.policies = policies;
-        this.recommendationItems = recommendationItems;
+        this.recommendations = recommendations;
         this.clock = clock;
     }
 
@@ -92,11 +92,12 @@ public class PolicyRegistrationService {
         ineligibility(customer, product, Ages.ageOn(customer.getDateOfBirth(), start))
                 .ifPresent(problem -> { throw problem; });
 
-        Optional<AiRecommendationItem> recommendation = Optional.ofNullable(request.recommendationItemId())
-                .map(itemId -> recommendationItemFor(itemId, customer, product));
+        if (request.recommendationItemId() != null) {
+            requireRecommendationFor(request.recommendationItemId(), customer, product);
+        }
 
         PolicySchedule schedule = scheduleFor(product, start);
-        String policyNumber = "HDP-%d-%04d".formatted(start.getYear(), policies.nextPolicyNumberSequence());
+        String policyNumber = "HDK-%d-%04d".formatted(start.getYear(), policies.nextPolicyNumberSequence());
         CustomerPolicy policy = new CustomerPolicy(policyNumber, customer, product, start,
                 schedule.maturityDate(), schedule.totalPremiumPayable());
         schedule.installments().forEach(row -> policy.addInstallment(new PremiumInstallment(
@@ -106,12 +107,11 @@ public class PolicyRegistrationService {
             policies.saveAndFlush(policy);
         } catch (DataIntegrityViolationException e) {
             // another request registered the same product between the pre-check and this insert
-            if (violates(e, "uq_policy_customer_product")) {
+            if (violates(e, "uk_customer_product")) {
                 throw duplicatePolicy(product);
             }
             throw e;
         }
-        recommendation.ifPresent(AiRecommendationItem::markSelectedForRegistration);
 
         return new RegistrationResultResponse(policyNumber,
                 "Policy %s registered successfully.".formatted(policyNumber),
@@ -151,9 +151,9 @@ public class PolicyRegistrationService {
         return Optional.empty();
     }
 
-    private AiRecommendationItem recommendationItemFor(Long itemId, Customer customer, InsuranceProduct product) {
-        return recommendationItems.findById(itemId)
-                .filter(item -> item.getRequest().getCustomer().getId().equals(customer.getId()))
+    private void requireRecommendationFor(Long recommendationId, Customer customer, InsuranceProduct product) {
+        recommendations.findById(recommendationId)
+                .filter(item -> item.getCustomer().getId().equals(customer.getId()))
                 .filter(item -> item.getProduct().getId().equals(product.getId()))
                 .orElseThrow(() -> new BusinessRuleException("INVALID_RECOMMENDATION_ITEM",
                         "The recommendation does not match this customer and product."));

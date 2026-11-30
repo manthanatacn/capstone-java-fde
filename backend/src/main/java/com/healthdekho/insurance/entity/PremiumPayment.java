@@ -2,9 +2,8 @@ package com.healthdekho.insurance.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Immutable;
 
 import com.healthdekho.insurance.domain.PaymentMethod;
@@ -21,10 +20,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** One payment transaction. Ledger rows are written once and never updated. */
+/**
+ * One payment transaction (table {@code premium_payments}). Ledger rows are written once and never
+ * updated. The amount is stored split into premium and penalty; the installment's amount_paid is the
+ * sum of both.
+ */
 @Entity
 @Immutable
-@Table(name = "premium_payment")
+@Table(name = "premium_payments")
 public class PremiumPayment {
 
     @Id
@@ -36,45 +39,53 @@ public class PremiumPayment {
     @JoinColumn(name = "installment_id", nullable = false)
     private PremiumInstallment installment;
 
-    @Column(name = "transaction_reference", nullable = false, unique = true, length = 30)
-    private String transactionReference;
+    @Column(name = "receipt_number", nullable = false, length = 50)
+    private String receiptNumber;
 
     @Column(name = "payment_date", nullable = false)
     private LocalDate paymentDate;
 
-    @Column(name = "amount_paid", nullable = false, precision = 19, scale = 2)
-    private BigDecimal amountPaid;
+    @Column(name = "premium_paid", nullable = false, precision = 15, scale = 2)
+    private BigDecimal premiumPaid;
 
-    @Column(name = "penalty_amount", nullable = false, precision = 19, scale = 2)
-    private BigDecimal penaltyAmount;
+    @Column(name = "penalty_paid", precision = 15, scale = 2)
+    private BigDecimal penaltyPaid;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method", nullable = false, length = 20)
+    @Column(name = "payment_method", length = 30)
     private PaymentMethod paymentMethod;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private OffsetDateTime createdAt;
+    @Column(name = "transaction_reference", unique = true, length = 100)
+    private String transactionReference;
+
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private LocalDateTime createdAt;
 
     protected PremiumPayment() {
     }
 
-    public PremiumPayment(PremiumInstallment installment, String transactionReference, LocalDate paymentDate,
-                          BigDecimal amountPaid, BigDecimal penaltyAmount, PaymentMethod paymentMethod) {
+    /** {@code amountPaid} is the whole amount received; {@code penalty} is the part of it that is late penalty. */
+    public PremiumPayment(PremiumInstallment installment, String receiptNumber, String transactionReference,
+                          LocalDate paymentDate, BigDecimal amountPaid, BigDecimal penalty,
+                          PaymentMethod paymentMethod) {
         this.installment = installment;
+        this.receiptNumber = receiptNumber;
         this.transactionReference = transactionReference;
         this.paymentDate = paymentDate;
-        this.amountPaid = amountPaid;
-        this.penaltyAmount = penaltyAmount;
+        this.premiumPaid = amountPaid.subtract(penalty);
+        this.penaltyPaid = penalty;
         this.paymentMethod = paymentMethod;
     }
 
     public Long getId() { return id; }
     public PremiumInstallment getInstallment() { return installment; }
-    public String getTransactionReference() { return transactionReference; }
+    public String getReceiptNumber() { return receiptNumber; }
+    public String getTransactionReference() { return transactionReference != null ? transactionReference : receiptNumber; }
     public LocalDate getPaymentDate() { return paymentDate; }
-    public BigDecimal getAmountPaid() { return amountPaid; }
-    public BigDecimal getPenaltyAmount() { return penaltyAmount; }
+    public BigDecimal getPremiumPaid() { return premiumPaid; }
+    public BigDecimal getPenaltyAmount() { return penaltyPaid == null ? BigDecimal.ZERO : penaltyPaid; }
+    /** Premium and penalty together, as the customer paid it. */
+    public BigDecimal getAmountPaid() { return premiumPaid.add(getPenaltyAmount()); }
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
-    public OffsetDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

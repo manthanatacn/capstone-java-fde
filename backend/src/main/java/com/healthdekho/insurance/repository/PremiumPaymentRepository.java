@@ -9,9 +9,6 @@ import com.healthdekho.insurance.entity.PremiumPayment;
 
 public interface PremiumPaymentRepository extends JpaRepository<PremiumPayment, Long> {
 
-    @Query(value = "select nextval('transaction_ref_seq')", nativeQuery = true)
-    long nextTransactionSequence();
-
     @Query("""
             select p from PremiumPayment p join fetch p.installment i
             where i.policy.id = :policyId

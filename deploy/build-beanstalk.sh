@@ -12,7 +12,7 @@ echo "Building the web app"
 (cd "$root/frontend" && npm ci && npm run build)
 
 echo "Building the API jar with the web app inside"
-(cd "$root/backend" && mvn -q -Pbundle-frontend -DskipTests clean package)
+(cd "$root/backend" && mvn -q -Pbundle-frontend -Dmaven.test.skip=true clean package)
 
 rm -rf "$out" && mkdir -p "$out"
 cp "$root"/backend/target/insurance-backend-*.jar "$out/healthdekho.jar"

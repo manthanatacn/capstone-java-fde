@@ -20,6 +20,7 @@ import com.healthdekho.insurance.dto.payment.PaymentHistoryResponse;
 import com.healthdekho.insurance.dto.payment.PolicyDetailResponse;
 import com.healthdekho.insurance.entity.CustomerPolicy;
 import com.healthdekho.insurance.entity.PremiumInstallment;
+import com.healthdekho.insurance.entity.PremiumPayment;
 import com.healthdekho.insurance.exception.ResourceNotFoundException;
 import com.healthdekho.insurance.repository.CustomerPolicyRepository;
 import com.healthdekho.insurance.repository.PremiumInstallmentRepository;
@@ -73,7 +74,18 @@ public class PolicyLookupService {
                 schedule.size(),
                 policy.effectiveStatus(today),
                 premiumPaymentStatus(schedule),
-                policy.getFullyPaidOn());
+                fullyPaidOn(policy, schedule));
+    }
+
+    /** The date of the last payment, once every installment is paid; null before that. */
+    private LocalDate fullyPaidOn(CustomerPolicy policy, List<PremiumInstallment> schedule) {
+        if (premiumPaymentStatus(schedule) != PremiumPaymentStatus.FULLY_PAID) {
+            return null;
+        }
+        return payments.findHistoryForPolicy(policy.getId()).stream()
+                .map(PremiumPayment::getPaymentDate)
+                .max(LocalDate::compareTo)
+                .orElse(null);
     }
 
     @Transactional
@@ -119,7 +131,7 @@ public class PolicyLookupService {
             }
         }
         if (changed) {
-            // flush here so a version clash surfaces as a translated 409, not as a failure at commit
+            // flush here so a database failure surfaces as a translated error, not as a failure at commit
             installments.flush();
         }
         return schedule;

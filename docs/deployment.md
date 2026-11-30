@@ -36,12 +36,24 @@ terminating the environment deletes the database.
 
 ## 2. Build the bundle
 
-On Linux, macOS or WSL, with JDK 21, Maven and Node 20+:
+With JDK 21, Maven and Node 20+.
+
+Windows (PowerShell), from the repo root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\build-beanstalk.ps1
+# -> backend\target\healthdekho-beanstalk.zip  (healthdekho.jar + Procfile + .ebextensions)
+```
+
+Linux, macOS or WSL:
 
 ```bash
 ./deploy/build-beanstalk.sh
-# -> backend/target/healthdekho-beanstalk.zip  (healthdekho.jar + Procfile + .ebextensions)
+# -> backend/target/healthdekho-beanstalk.zip
 ```
+
+Don't zip the files by hand with Explorer or `Compress-Archive`: they can store paths with `\`,
+and Beanstalk then ignores `.ebextensions`.
 
 The script does not run the tests. Run `mvn test` and `npm test` before you release.
 
@@ -62,21 +74,31 @@ You don't need to type them.
 
 ## 4. Set the environment properties
 
+The database URL, username and password are **not** environment properties: the `prod` profile reads
+them from the Secrets Manager secret named by `SECRET_NAME` (`spring.config.import=aws-secretsmanager:...`).
+The environment's instance profile needs `secretsmanager:GetSecretValue` on that secret.
+
 Configuration → Updates, monitoring and logging → **Environment properties**:
 
 | Name | Value | Required |
 |---|---|---|
-| `DB_URL` | `jdbc:postgresql://<rds-endpoint>:5432/healthdekho` | yes |
-| `DB_USERNAME` | RDS master user | yes |
-| `DB_PASSWORD` | RDS master password | yes |
+| `SECRET_NAME` | `prod/capstone` (already set by `.ebextensions`) | yes |
+| `AWS_REGION` | `ap-south-1` (already set by `.ebextensions`) | yes |
 | `JWT_SECRET` | 32+ random characters (`openssl rand -base64 48`) | yes |
 | `AI_API_KEY` | your provider key | no (rule-based ranking without it) |
 | `AI_BASE_URL`, `AI_MODEL`, `AI_COMPLETIONS_PATH` | see README, AI configuration | no |
-| `SPRING_SQL_INIT_DATA_LOCATIONS` | `classpath:data.sql,classpath:demo-data.sql` | only for a demo |
+| `AI_PROVIDER` | `bedrock-converse` to use Amazon Bedrock (default `openai`) | no |
+| `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL` | Bedrock region (defaults to `AWS_REGION`) and a model or inference profile ID enabled there | with Bedrock |
 
-The `prod` profile loads the schema only, so there are no users to sign in with. For a demo or review
-environment, set `SPRING_SQL_INIT_DATA_LOCATIONS` as shown. It loads the same sample customers and
-policies as in development (the README lists the logins). Leave it out for a real deployment.
+With `AI_PROVIDER=bedrock-converse` no keys are needed on Beanstalk: the instance profile
+(`aws-elasticbeanstalk-ec2-role`) needs `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream`)
+on the chosen model. If Bedrock rejects a call (missing permission, expired credentials, model not
+enabled), customers still get rule-based recommendations and the log says why.
+
+On every start the `prod` profile runs `schema.sql` and `data.sql` (both are safe to re-run), so the
+sample customers in `data.sql` exist. Each user signs in with their own password from `user_credentials` (this local-setup branch): the seed
+customers use `Demo@1234` and `ops.desk@example.com` uses `Ops@1234`. Change them before any real use.
+Use an empty database: tables from an older version of the schema are not removed.
 
 Or from the terminal, with the EB CLI:
 
@@ -113,4 +135,5 @@ Values are read when instances start. After rotating a secret, restart the app s
 | 502 Bad Gateway | The app isn't listening on 5000, or it crashed on start. Check Logs → Request logs → `web.stdout.log`. |
 | `JWT secret must be at least 32 characters` | `JWT_SECRET` is missing or too short. |
 | `Connection refused` / timeout to the database | The RDS security group doesn't allow the Beanstalk instances, or `DB_URL` is wrong. |
-| Sign-in fails with every account | Prod has no seed data; see `SPRING_SQL_INIT_DATA_LOCATIONS` above. |
+| Sign-in fails with every account | Wrong password, or the email has no row in `user_credentials`. |
+| `Schema-validation: missing table` / wrong column type | The database still has the old schema. Point the app at an empty database. |

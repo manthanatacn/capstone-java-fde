@@ -6,7 +6,7 @@ spring:
     password: ${DB_PASSWORD:healthdekho}
   sql:
     init:
-      data-locations: classpath:data.sql,classpath:demo-data.sql   # spec sample, then demo extras
+      data-locations: classpath:data.sql,classpath:local-auth-data.sql
 
 app:
   security:

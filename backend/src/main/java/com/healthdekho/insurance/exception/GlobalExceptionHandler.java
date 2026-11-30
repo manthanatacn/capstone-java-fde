@@ -18,7 +18,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -54,11 +53,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BadCredentialsException.class)
     ProblemDetail badCredentials(BadCredentialsException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
-    }
-
-    @ExceptionHandler(DisabledException.class)
-    ProblemDetail disabled(DisabledException ex) {
-        return problem(HttpStatus.UNAUTHORIZED, "This account is inactive. Please contact support.");
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

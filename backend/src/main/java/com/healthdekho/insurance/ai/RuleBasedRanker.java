@@ -28,14 +28,13 @@ public class RuleBasedRanker {
     public static final String NAME = "rule-based";
     public static final String VERSION = "rules-v1";
 
-    // matched as word prefixes so "retirement", "hospitalisation" and "children" count
+    // matched as word prefixes so "hospitalisation", "vehicles" and "children" count
     private static final Map<PolicyType, List<String>> GOAL_STEMS = Map.of(
             PolicyType.HEALTH, List.of("health", "medic", "hospital", "illness", "disease", "cancer", "critical",
-                    "surgery"),
-            PolicyType.TERM, List.of("family", "income", "protect", "loan", "mortgage", "depend", "life"),
-            PolicyType.SAVINGS, List.of("sav", "wealth", "child", "educat", "invest", "corpus"),
-            PolicyType.RETIREMENT, List.of("retir", "pension", "annuit"));
-
+                    "surgery", "treatment"),
+            PolicyType.LIFE, List.of("family", "income", "protect", "loan", "mortgage", "depend", "life",
+                    "secur", "financ", "child", "future"),
+            PolicyType.MOTOR, List.of("car", "vehicle", "motor", "bike", "scooter", "accident", "driv", "road"));
     private static final int MAX_WORDS_IN_REASON = 3;
 
     public List<AdvisorPick> rank(CustomerNeeds needs, List<InsuranceProduct> candidates, int limit) {
@@ -59,7 +58,7 @@ public class RuleBasedRanker {
             reasons.add("It is the %s cover you asked for.".formatted(type));
         }
 
-        List<String> stems = GOAL_STEMS.get(product.getPolicyType());
+        List<String> stems = GOAL_STEMS.getOrDefault(product.getPolicyType(), List.of());
         List<String> matched = goalWords.stream()
                 .filter(word -> stems.stream().anyMatch(word::startsWith))
                 .limit(MAX_WORDS_IN_REASON)
