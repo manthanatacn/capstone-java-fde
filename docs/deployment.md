@@ -36,12 +36,24 @@ terminating the environment deletes the database.
 
 ## 2. Build the bundle
 
-On Linux, macOS or WSL, with JDK 21, Maven and Node 20+:
+With JDK 21, Maven and Node 20+.
+
+Windows (PowerShell), from the repo root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\build-beanstalk.ps1
+# -> backend\target\healthdekho-beanstalk.zip  (healthdekho.jar + Procfile + .ebextensions)
+```
+
+Linux, macOS or WSL:
 
 ```bash
 ./deploy/build-beanstalk.sh
-# -> backend/target/healthdekho-beanstalk.zip  (healthdekho.jar + Procfile + .ebextensions)
+# -> backend/target/healthdekho-beanstalk.zip
 ```
+
+Don't zip the files by hand with Explorer or `Compress-Archive`: they can store paths with `\`,
+and Beanstalk then ignores `.ebextensions`.
 
 The script does not run the tests. Run `mvn test` and `npm test` before you release.
 
@@ -73,19 +85,22 @@ Configuration → Updates, monitoring and logging → **Environment properties**
 | `SECRET_NAME` | `prod/capstone` (already set by `.ebextensions`) | yes |
 | `AWS_REGION` | `ap-south-1` (already set by `.ebextensions`) | yes |
 | `JWT_SECRET` | 32+ random characters (`openssl rand -base64 48`) | yes |
+| `APP_SHARED_PASSWORD` | the one password every user signs in with (MVP: users have no passwords of their own) | yes |
+| `STAFF_EMAILS` | comma-separated emails that sign in as operations staff, e.g. `ops.desk@example.com` | no |
 | `AI_API_KEY` | your provider key | no (rule-based ranking without it) |
 | `AI_BASE_URL`, `AI_MODEL`, `AI_COMPLETIONS_PATH` | see README, AI configuration | no |
-| `SPRING_SQL_INIT_DATA_LOCATIONS` | `classpath:data.sql,classpath:demo-data.sql` | only for a demo |
 
-The `prod` profile loads the schema only, so there are no users to sign in with. For a demo or review
-environment, set `SPRING_SQL_INIT_DATA_LOCATIONS` as shown. It loads the same sample customers and
-policies as in development (the README lists the logins). Leave it out for a real deployment.
+On every start the `prod` profile runs `schema.sql` and `data.sql` (both are safe to re-run), so the
+sample customers in `data.sql` exist. Customers sign in with their email (for example `rahul@gmail.com`)
+and `APP_SHARED_PASSWORD`; staff sign in with an email listed in `STAFF_EMAILS` and the same password.
+Use an empty database: tables from an older version of the schema are not removed.
 
 Or from the terminal, with the EB CLI:
 
 ```bash
 eb setenv DB_URL=jdbc:postgresql://<rds-endpoint>:5432/healthdekho \
-          DB_USERNAME=... DB_PASSWORD=... JWT_SECRET="$(openssl rand -base64 48)"
+          DB_USERNAME=... DB_PASSWORD=... JWT_SECRET="$(openssl rand -base64 48)" \
+          APP_SHARED_PASSWORD=... STAFF_EMAILS=ops.desk@example.com
 ```
 
 Saving restarts the app. Open the environment URL and sign in.
@@ -116,4 +131,6 @@ Values are read when instances start. After rotating a secret, restart the app s
 | 502 Bad Gateway | The app isn't listening on 5000, or it crashed on start. Check Logs → Request logs → `web.stdout.log`. |
 | `JWT secret must be at least 32 characters` | `JWT_SECRET` is missing or too short. |
 | `Connection refused` / timeout to the database | The RDS security group doesn't allow the Beanstalk instances, or `DB_URL` is wrong. |
-| Sign-in fails with every account | Prod has no seed data; see `SPRING_SQL_INIT_DATA_LOCATIONS` above. |
+| App stops at start-up: `Could not resolve placeholder 'APP_SHARED_PASSWORD'` | Add `APP_SHARED_PASSWORD` to the environment properties. |
+| Sign-in fails with every account | Wrong `APP_SHARED_PASSWORD`, or the email is not in `customers` / `STAFF_EMAILS`. |
+| `Schema-validation: missing table` / wrong column type | The database still has the old schema. Point the app at an empty database. |
