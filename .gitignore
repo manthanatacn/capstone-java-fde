@@ -21,3 +21,6 @@ project.zip
 
 
 *.patch
+
+
+ignore/
