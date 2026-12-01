@@ -12,6 +12,15 @@ spring:
         static: ${AWS_REGION:ap-south-1}
       secretsmanager:
         enabled: true
+  ai:
+    model:
+      # deployed recommendations always use Amazon Bedrock; credentials come from the instance role
+      chat: ${AI_PROVIDER:bedrock-converse}
+    bedrock:
+      converse:
+        chat:
+          # global inference profile, callable from ap-south-1
+          model: "${AI_BEDROCK_MODEL:global.anthropic.claude-haiku-4-5-20251001-v1:0}"
   datasource:
     # Keys as given by the trainer (SPRING_DATASOURCE_*). If the secret is in the standard RDS format
     # instead (host, port, dbname, username, password), those keys are used.
