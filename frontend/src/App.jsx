@@ -9,6 +9,7 @@ import PolicySearchPage from './pages/PolicySearchPage';
 import PremiumPaymentsPage from './pages/PremiumPaymentsPage';
 import RecommendationsPage from './pages/RecommendationsPage';
 import RegisterPolicyPage from './pages/RegisterPolicyPage';
+import TransactionsPage from './pages/TransactionsPage';
 
 const CUSTOMER_ONLY = ['CUSTOMER'];
 
@@ -55,6 +56,14 @@ export default function App() {
           }
         />
         <Route path="payments" element={<PremiumPaymentsPage />} />
+        <Route
+          path="transactions"
+          element={
+            <RequireAuth roles={CUSTOMER_ONLY}>
+              <TransactionsPage />
+            </RequireAuth>
+          }
+        />
         <Route path="search" element={<PolicySearchPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

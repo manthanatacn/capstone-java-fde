@@ -45,7 +45,10 @@ class InsuranceAdvisorTest {
         assertThat(result.modelName()).isEqualTo("gpt-4o-mini");
         assertThat(result.modelVersion()).isEqualTo("gpt-4o-mini-2024-07-18");
         assertThat(result.promptText()).contains("Choose only product codes from the candidate list",
-                "HD-HEALTH-001 | Family Health | HEALTH");
+                "HD-HEALTH-001 | Family Health | HEALTH",
+                "Give HIGH to one pick at most",
+                "  fit: no preferred type given; goal words for this type: none; no preferred term given; "
+                        + "system fit 0 of 7");
     }
 
     @Test

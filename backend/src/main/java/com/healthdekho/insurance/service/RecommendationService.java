@@ -24,8 +24,10 @@ import org.springframework.web.client.ResourceAccessException;
 import com.healthdekho.insurance.ai.AdvisorPick;
 import com.healthdekho.insurance.ai.AiProperties;
 import com.healthdekho.insurance.ai.CustomerNeeds;
+import com.healthdekho.insurance.ai.FitSignals;
 import com.healthdekho.insurance.ai.InsuranceAdvisor;
 import com.healthdekho.insurance.ai.RuleBasedRanker;
+import com.healthdekho.insurance.ai.SuitabilityCalibrator;
 import com.healthdekho.insurance.domain.Ages;
 import com.healthdekho.insurance.domain.Formats;
 import com.healthdekho.insurance.domain.GenerationSource;
@@ -136,7 +138,7 @@ public class RecommendationService {
             List<ValidPick> picks = result == null ? List.of() : validate(result.picks(), candidates);
             if (!picks.isEmpty()) {
                 return new Outcome(GenerationSource.MODEL, result.modelName(), result.modelVersion(),
-                        properties.promptVersion(), result.promptText(), picks, null);
+                        properties.promptVersion(), result.promptText(), refine(picks, needs), null);
             }
             log.warn("Model answer had no usable picks, using rule-based ranking");
         } catch (RuntimeException ex) {
@@ -145,7 +147,49 @@ public class RecommendationService {
         }
         List<AdvisorPick> picks = ranker.rank(needs, candidates, properties.maxRecommendations());
         return new Outcome(GenerationSource.RULE_BASED, RuleBasedRanker.NAME, null, RuleBasedRanker.VERSION, null,
-                validate(picks, candidates), FALLBACK_NOTICE);
+                refine(validate(picks, candidates), needs), FALLBACK_NOTICE);
+    }
+
+    /**
+     * Replaces any reason that only repeats the customer's goals with the rule-based reason for that product,
+     * then calibrates the grades so they separate the picks (see {@link SuitabilityCalibrator}).
+     */
+    private List<ValidPick> refine(List<ValidPick> picks, CustomerNeeds needs) {
+        List<ValidPick> explained = picks.stream()
+                .map(pick -> echoesGoals(pick.reason(), needs.goals())
+                        ? new ValidPick(pick.product(), ranker.reasonFor(pick.product(), needs), pick.suitability())
+                        : pick)
+                .toList();
+        List<Suitability> grades = SuitabilityCalibrator.calibrate(
+                explained.stream().map(ValidPick::suitability).toList(),
+                explained.stream().map(pick -> FitSignals.of(pick.product(), needs).points()).toList());
+        List<ValidPick> refined = new ArrayList<>(explained.size());
+        for (int i = 0; i < explained.size(); i++) {
+            ValidPick pick = explained.get(i);
+            if (pick.suitability() != grades.get(i)) {
+                log.info("Suitability of {} adjusted from {} to {}", pick.product().getProductCode(),
+                        pick.suitability(), grades.get(i));
+            }
+            refined.add(new ValidPick(pick.product(), pick.reason(), grades.get(i)));
+        }
+        return refined;
+    }
+
+    /** True when the reason is the customer's goals again, with little or nothing added. */
+    static boolean echoesGoals(String reason, String goals) {
+        if (goals == null) {
+            return false;
+        }
+        String said = normalized(reason);
+        String asked = normalized(goals);
+        if (asked.isEmpty()) {
+            return false;
+        }
+        return said.equals(asked) || (said.contains(asked) && said.length() <= asked.length() + 15);
+    }
+
+    private static String normalized(String text) {
+        return text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 
     /** Keeps picks whose code is a candidate, first occurrence only, capped at the configured maximum. */

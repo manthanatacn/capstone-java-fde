@@ -96,5 +96,5 @@ app:
     # Not needed when the web app is bundled into the jar (same origin).
     allowed-origins: ${CORS_ALLOWED_ORIGINS:${CORS_ORIGINS:http://localhost:5173}}
   ai:
-    prompt-version: rec-v1
+    prompt-version: rec-v2
     max-recommendations: 3

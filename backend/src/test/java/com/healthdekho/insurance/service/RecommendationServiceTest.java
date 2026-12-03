@@ -227,8 +227,63 @@ class RecommendationServiceTest {
         assertThat(second.getCustomerGoal()).isEqualTo("health. Preferred term: 1 year");
         assertThat(second.getCustomerAge()).isEqualTo(36);
         assertThat(second.getRecommendationReason()).isEqualTo("Covers the family.");
-        assertThat(second.getSuitabilityDescription()).isEqualTo("HIGH");
+        // the model graded it HIGH below a MEDIUM pick; grades never rise down the list
+        assertThat(second.getSuitabilityDescription()).isEqualTo("MEDIUM");
         assertThat(second.getAiModel()).isEqualTo("gpt-4o-mini");
+    }
+
+    @Test
+    void onlyTheFirstPickCanBeHigh() {
+        modelReturns(new AdvisorPick("HEALTH001", "Covers hospital bills for you.", Suitability.HIGH),
+                new AdvisorPick("HEALTH002", "Covers your whole family.", Suitability.HIGH),
+                new AdvisorPick("LIFE002", "Protects your family's income.", Suitability.HIGH));
+
+        RecommendationResponse response = service.recommend(USER, goals("health cover for my family"));
+
+        assertThat(response.items()).extracting(RecommendedProductResponse::suitability)
+                .containsExactly(Suitability.HIGH, Suitability.MEDIUM, Suitability.MEDIUM);
+    }
+
+    @Test
+    void threeEqualGradesAreSpread() {
+        modelReturns(pick("HEALTH001"), pick("HEALTH002"), pick("LIFE002"));
+
+        RecommendationResponse response = service.recommend(USER, goals("health cover for my family"));
+
+        assertThat(response.items()).extracting(RecommendedProductResponse::suitability)
+                .containsExactly(Suitability.MEDIUM, Suitability.MEDIUM, Suitability.LOW);
+    }
+
+    @Test
+    void highNeedsSupportFromTheFitSignals() {
+        modelReturns(new AdvisorPick("MOTOR001", "Covers your car against damage.", Suitability.HIGH));
+
+        // no goal word, type or term points at motor cover, so HIGH is not backed by anything
+        RecommendationResponse response = service.recommend(USER, goals("something affordable"));
+
+        assertThat(response.items()).extracting(RecommendedProductResponse::suitability)
+                .containsExactly(Suitability.MEDIUM);
+    }
+
+    @Test
+    void aReasonThatOnlyRepeatsTheGoalsIsReplaced() {
+        modelReturns(new AdvisorPick("HEALTH001", "Health cover for my family.", Suitability.HIGH));
+
+        RecommendationResponse response = service.recommend(USER, goals("health cover for my family"));
+
+        assertThat(response.items().getFirst().reason())
+                .isNotEqualToIgnoringCase("Health cover for my family.")
+                .contains("Your goals mention health");
+    }
+
+    @Test
+    void echoesGoalsSpotsCopiedGoalsOnly() {
+        assertThat(RecommendationService.echoesGoals("I wanted something for my XUV", "I wanted something for my XUV"))
+                .isTrue();
+        assertThat(RecommendationService.echoesGoals("Need cover for my CAR.", "need cover for my car")).isTrue();
+        assertThat(RecommendationService.echoesGoals(
+                "This plan provides cover for your CAR, which is the primary goal you mentioned.", "car")).isFalse();
+        assertThat(RecommendationService.echoesGoals("Covers your parents.", null)).isFalse();
     }
 
     private void modelReturns(AdvisorPick... picks) {

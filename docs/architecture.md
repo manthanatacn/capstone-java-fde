@@ -154,6 +154,30 @@ RegistrationPreview{customer: {fullName, dateOfBirth, email, phone}, product: Pr
                     maturityDate, installmentCount, totalPremiumPayable, ageAtStart, eligible, ineligibilityReason}
 RegistrationResult {policyNumber, message, policy: PolicySummary}
 ```
+
+Account (dashboard tiles and the Transactions page), CUSTOMER only:
+
+| Method | Path | Body / Params | Response |
+|---|---|---|---|
+| GET | `/customers/me/overview` | | `AccountOverview` |
+| GET | `/customers/me/payments` | `policy` (optional policy number) | `AccountPayment[]`, newest first |
+
+```
+AccountOverview {policyCount, activePolicyCount, overdueInstallments, totalPaid, totalPenaltiesPaid,
+                 dueNowAmount, dueNowPenalty, paymentCount, nextPayment: UpcomingPayment?,
+                 policies: PolicyOverview[] (soonest next due first)}
+PolicyOverview  {policyNumber, productCode, policyName, policyType, status, premiumPaymentStatus,
+                 premiumFrequency, premiumAmount, sumInsured, maturityDate, installmentsPaid,
+                 installmentsTotal, overdueInstallments, totalPremiumPayable, totalPaid, remainingPremium,
+                 dueNowAmount, dueNowPenalty, nextPayment: UpcomingPayment?, lastPaymentDate?, paymentCount}
+UpcomingPayment {policyNumber, policyName, installmentNumber, dueDate, gracePeriodEndDate, amount,
+                 penaltyIfPaidToday, status, payableNow}
+AccountPayment  {transactionReference, receiptNumber, paymentDate, policyNumber, productCode, policyName,
+                 policyType, installmentNumber, premiumPeriod, premiumPaid, penaltyAmount, amountPaid,
+                 paymentMethod}
+```
+"Due now" = installments that can be paid today (overdue, or due within a month), the same rule as the
+payment screen.
 Error codes: `PRODUCT_NOT_AVAILABLE`, `ENTRY_AGE_NOT_ELIGIBLE`, `START_DATE_OUT_OF_RANGE`,
 `DUPLICATE_POLICY` (409), `INVALID_RECOMMENDATION_ITEM`.
 
@@ -238,14 +262,21 @@ RecommendationService (transactional)
   4. try  InsuranceAdvisor.rank(profile, inputs, candidates)        ← ai package, Spring AI ChatClient
      catch any exception / empty or unusable output → RuleBasedRanker.rank(...)
   5. keep only codes present in candidates, de-duplicate, cap at 3, re-number ranks 1..n
-  6. save request + items (model name/version, prompt version "rec-v1", prompt text), return DTO
+  6. refine: a reason that only repeats the goals → the rule-based reason for that product;
+     grades calibrated by SuitabilityCalibrator (never rise down the list, HIGH only for the first pick
+     and only with fit score ≥ 2, three equal grades are spread)
+  7. save one policy_recommendations row per pick (model name, reason, grade), return DTO
 ```
 
 - `ChatClient` is built from the auto-configured `ChatClient.Builder`. Output is mapped to a record
   via Spring AI structured output (`.call().responseEntity(...)` so the response metadata gives the
   actual model id for `model_version`).
-- The system prompt tells the model it may only choose from the listed product codes, must not invent
-  prices, and must answer in the requested JSON shape. User goals are passed as data, inside a
+- The system prompt (version "rec-v2") tells the model it may only choose from the listed product codes,
+  must not invent prices, and must answer in the requested JSON shape. It defines HIGH / MEDIUM / LOW
+  precisely (one HIGH at most, grades must differ) and asks for confident reasons that name a concrete
+  product detail. Each candidate line carries a "fit" line computed in Java (`FitSignals`: requested type,
+  goal words for its type, term vs preferred term, fit score out of 7), the same facts the rule-based
+  ranker scores on. User goals are passed as data, inside a
   delimited block, so instructions inside them are not followed. Server-side validation (step 5) is
   the real guarantee.
 - `spring.ai.retry.max-attempts=2` and a 30 s read timeout keep the fallback quick.
